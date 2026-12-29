@@ -62,8 +62,11 @@ function snapshot(s, r, me, admin) {
     const m = member(s, w.id)
     return { ...who(m || w), read: w.read || 0, out: !!w.out || m?.left != null }
   })
-  const list = history(s, r, me).filter((m) => m.k !== 'info')
+  const list = history(s, r, me).filter((m) => !admin || m.k !== 'info')
   const room = { id, k, at, from, open, end, who: people, last: list.at(-1) ?? null }
+  if (!admin && k === 'dm') {
+    room.pending = (s.offers || []).filter((o) => o.r === r.id).map((o) => o.to)
+  }
   if (admin) {
     const pending = r.ask ? list.filter((m) => m.id >= r.ask && m.who && !m.del) : []
     room.todo = Boolean(!r.end && r.todo && pending.length)
@@ -126,7 +129,7 @@ function leaveRoom(s, r, m, reason = 'left') {
 }
 function connect(s, me, other, now) {
   const pair = other ? [me.id, other.id].sort().join(':') : 'staff:' + me.id
-  let r = s.rooms.find((x) => x.pair === pair)
+  let r = s.rooms.find((x) => x.pair === pair && (!other || x.who.length === 2))
   if (other) {
     if (other.id === me.id || other.sid === me.sid) fail()
     if (incompatible(s, me, other) || (r && !seat(r, other.id))) fail('nodm')
@@ -322,6 +325,62 @@ function resolve(s, p, name, now) {
   q.done = { at: now, by: name, act }
   return null
 }
+// 초대 수락 시점에 참여자와 차단·테이블 설정을 다시 확인한다.
+function allowed(s, r, host, guest) {
+  if (!r || r.k !== 'dm' || !r.open || r.end || !host || !guest) return false
+  if (host.left != null || guest.left != null || !seat(r, host.id) || seat(r, guest.id)) return false
+  if (host.sid !== guest.sid && (!guest.dm || s.tables.some((t) => t.no === guest.t && t.quiet))) return false
+  return r.who.every((w) => {
+    if (w.out) return true
+    const m = member(s, w.id)
+    return m && m.left == null && !incompatible(s, guest, m)
+  })
+}
+export function pruneOffers(s, now) {
+  if (!s.offers?.length) return false
+  const n = s.offers.length
+  s.offers = s.offers.filter((o) => {
+    const r = s.rooms.find((x) => x.id === o.r)
+    return (
+      o.until > now && allowed(s, r, member(s, o.by), member(s, o.to)) && r.who.filter((w) => !w.out).length < MAX.room
+    )
+  })
+  return n !== s.offers.length
+}
+export function offers(s, me, now) {
+  return (s.offers || [])
+    .filter((o) => o.to === me.id && o.until > now)
+    .flatMap((o) => {
+      const r = s.rooms.find((v) => v.id === o.r),
+        host = member(s, o.by)
+      if (!allowed(s, r, host, me)) return []
+      const seats = r.who.filter((w) => !w.out)
+      return [
+        {
+          id: o.id,
+          by: who(host),
+          tables: [...new Set(seats.map((w) => w.t))].sort((a, b) => a - b),
+          count: seats.length,
+          until: o.until,
+        },
+      ]
+    })
+}
+function respond(s, me, p, now) {
+  if (typeof p.accept !== 'boolean') fail()
+  const o = s.offers?.find((v) => v.id === p.id && v.to === me.id)
+  if (!o || o.until <= now) fail('ended')
+  s.offers = s.offers.filter((v) => v !== o)
+  if (!p.accept) return null
+  const r = s.rooms.find((v) => v.id === o.r)
+  if (!allowed(s, r, member(s, o.by), me)) fail('nodm')
+  if (r.who.filter((w) => !w.out).length >= MAX.room) fail('full')
+  // 개인 메시지를 다시 보내면 별도의 1:1 방에서 시작한다.
+  r.pair = null
+  joinRoom(r, me, s.next)
+  append(s, r, { id: ++s.next, who: null, at: now, k: 'info', b: me.t + '번 테이블 ' + me.nick + '님이 들어왔어요' })
+  return snapshot(s, r, me, false)
+}
 function roomAction(s, me, method, p, now) {
   const r = getRoom(s, p.r, me, false)
   const w = seat(r, me.id)
@@ -345,10 +404,15 @@ function roomAction(s, me, method, p, now) {
   if (!r.open) fail('wait')
   if (r.who.filter((x) => !x.out).length >= MAX.room) fail('full')
   const peer = active(s, p.who)
-  if (peer.sid !== me.sid) fail('missing')
-  if (r.who.some((x) => !x.out && incompatible(s, peer, active(s, x.id)))) fail('nodm')
-  joinRoom(r, peer, s.next)
-  append(s, r, { id: ++s.next, who: null, at: now, k: 'info', b: peer.nick + '님이 들어왔어요' })
+  if (me.mute > now) fail('muted', me.mute)
+  if (s.conf.recheck && me.ok < now - s.conf.recheck * 3600000) fail('rescan')
+  if (!allowed(s, r, me, peer)) fail('nodm')
+  const invites = (s.offers ??= [])
+  if (invites.some((o) => o.r === r.id && o.to === peer.id && o.until > now)) return null
+  if (invites.filter((o) => o.to === peer.id && o.until > now).length >= 6) fail('fast', 30)
+  limit(me, now, 'invite', 10, 60000)
+  limit(me, now, 'invite:' + peer.id, 1, 30000)
+  invites.push({ id: uuid(), r: r.id, by: me.id, to: peer.id, until: now + 120000 })
   return null
 }
 function block(s, me, p) {
@@ -411,6 +475,8 @@ export function chat(s, me, admin, name, method, p = {}, now = Date.now()) {
     }
   }
   switch (method) {
+    case 'respondInvite':
+      return respond(s, me, p, now)
     case 'unsay':
       return remove(s, me, false, p.id)
     case 'read':

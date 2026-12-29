@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { WHY } from '../../shared/rules';
+import { WHY, MAX } from '../../shared/rules';
 import type { Msg } from '../../shared/types';
 import { Icon } from '../ui/icons';
 import { Avatar } from '../ui/face';
 import { Btn, confirm, oops, Row, Sheet, toast } from '../ui/kit';
 import { MeSheet } from './Me';
 import { PostSheet } from './Posts';
-import { call, chatWith, g, partyOf, say } from './state';
+import { call, chatWith, g, say } from './state';
 import { TableSheet } from './Tables';
 import { close, LiveAv, open, openWho, presence, ui, type Target } from './ui';
 
@@ -219,31 +219,43 @@ function MsgSheet({ r, m }: { r: string; m: Msg }) {
 }
 
 function InviteSheet({ r }: { r: string }) {
-  const list = g((s) => partyOf(s, s.me.t).filter((m) => !s.rooms[r]?.who.some((w) => w.id === m.id)));
+  const room = g(s=>s.rooms[r]);
+  const myTable = g(s=>s.me.t);
+  const [search,setSearch] = useState('');
+  const [sending, setSending] = useState('');
+  const list = g(s=>Object.values(s.members).filter(m=>
+    m.id !== s.me.id && !room?.who.some(w=>w.id===m.id && !w.out) && !s.blocks.includes(m.id) &&
+    (m.t===myTable || (room?.pending && m.dm && !s.tables[m.t]?.quiet))
+  ).sort((a,b)=>Number(b.t===myTable)-Number(a.t===myTable)||a.t-b.t||Number(b.on)-Number(a.on)));
+  const query=search.trim().toLowerCase();
+  const filtered=list.filter(m=> !query || String(m.t)===query.replace(/번$/,'') || m.nick.toLowerCase().includes(query));
+  const count=room?.who.filter(w=>!w.out).length ?? 0;
+  const full=count>=MAX.room;
+  async function invite(id:string){
+    setSending(id);
+    try {
+      await call('invite',{r,who:id});
+      toast(room?.pending ? '초대를 보냈어요' : '일행을 불렀어요');
+    }catch(e){oops(e)}finally{setSending('')}
+  }
   return (
-    <Sheet close={close} title="누구를 부를까요?">
-      {(shut) => (
-        <ul className="people">
-          {list.map((m) => (
-            <li key={m.id}>
-              <span className="who">
-                <LiveAv who={m} size={46} />
-                <span>{m.nick}</span>
-              </span>
-              <button
-                type="button"
-                className="go"
-                onClick={() => {
-                  shut();
-                  call('invite', { r, who: m.id }).catch(oops);
-                }}
-              >
-                부르기
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Sheet close={close} title="대화방 초대" tall>
+      <div className="invite-tools">
+        <p>{full?'정원이 다 찼어요':room?.pending?'수락한 뒤부터 대화가 보여요.':'같은 테이블의 일행을 선택하세요.'}<b>{count} / {MAX.room}명</b></p>
+        <input type="search" aria-label="테이블 번호 또는 닉네임 검색" placeholder="테이블 번호 또는 닉네임" value={search} onChange={e=>setSearch(e.target.value)} />
+      </div>
+      <ul className="people invite-list">
+        {filtered.map(m=>{
+          const pending=room?.pending?.includes(m.id);
+          return <li key={m.id}>
+            <span className="who"><LiveAv who={m} size={42}/><span><small>{m.t===myTable?'우리 테이블':m.t+'번 테이블'}</small>{m.nick}</span></span>
+            <button type="button" className="go" aria-label={m.t+'번 '+m.nick+' 초대'} disabled={!!sending||pending||full||!room?.open||!!room.end} onClick={()=>void invite(m.id)}>
+              {pending?'수락 대기':sending===m.id?'보내는 중':'초대'}
+            </button>
+          </li>
+        })}
+      </ul>
+      {!filtered.length&&<p className="invite-empty">{query?'검색 결과가 없어요.':'지금 초대할 수 있는 손님이 없어요.'}</p>}
     </Sheet>
   );
 }

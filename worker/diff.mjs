@@ -42,6 +42,7 @@ export function changes(old, s, emit) {
       (v) => emit('ask', v),
       (v) => emit('unask', { id: v.id }),
     )
+    if (different(old.offers, s.offers)) emit('offers', s.offers)
     for (const id of s.blocks) if (!old.blocks.includes(id)) emit('block', { id })
   }
   diff(

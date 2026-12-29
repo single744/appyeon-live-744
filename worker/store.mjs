@@ -1,5 +1,5 @@
 import { seat, tickSeats, asks, bye, clean } from './seats.mjs'
-import { chat, rooms, lobby } from './chat.mjs'
+import { chat, rooms, lobby, offers, pruneOffers } from './chat.mjs'
 import { action, view, advance } from './game.mjs'
 export const uuid = () => crypto.randomUUID()
 export function check(test, code = 'bad') {
@@ -31,7 +31,15 @@ function reset(s, day) {
   }
   for (const t of s.tables) Object.assign(t, { sid: null, line: '', quiet: false, at: 0 })
   for (const l of s.logs) l.note = null
-  Object.assign(s, { entryCode: pin(), popup: null, seatHistory: {}, seatTickets: {}, gameLimits: [], passes: [] })
+  Object.assign(s, {
+    entryCode: pin(),
+    popup: null,
+    seatHistory: {},
+    seatTickets: {},
+    gameLimits: [],
+    passes: [],
+    offers: [],
+  })
   for (const k of ['rooms', 'lobby', 'games', 'posts', 'members', 'handovers', 'typing']) s[k] = []
 }
 export function initial(now) {
@@ -89,7 +97,7 @@ export function tick(s, now) {
   if (s.reportDevices)
     for (const key of Object.keys(s.reportDevices))
       if (!s.reports.some((r) => r.id === key)) delete s.reportDevices[key]
-  return [tickSeats(s, now), advance(s, now), dirty].some(Boolean)
+  return [tickSeats(s, now), advance(s, now), pruneOffers(s, now), dirty].some(Boolean)
 }
 function member(m, now) {
   const { id, t, nick, g, face, photo, dm } = m
@@ -142,6 +150,7 @@ export function sync(s, k, t, now) {
       me: self(me, now),
       blocks: me.blocks,
       asks: asks(s, me),
+      offers: offers(s, me, now),
       conf: { shop, branch, notice, freeze, slow, recheck, wifi, first },
       tables: s.tables.filter((t) => t.sid).map(({ no, at, line, quiet }) => ({ no, at, line, quiet })),
       members: active.filter((m) => !m.hidden || m.id === me.id).map((m) => member(m, now)),
@@ -248,7 +257,9 @@ function manage(s, t, m, p, now, site) {
 const admSeats = 'clear undo seat kick mute nophoto rename lock decide'.split(' ')
 const guestSeats = 'peek join unjoin rescan move answer drop leave profile table'.split(' ')
 const admChat = 'say hide unpost talk reply load done resolve'.split(' ')
-const guestChat = 'say unsay dm load read typing quit invite call post bump unpost block report'.split(' ')
+const guestChat = 'say unsay dm load read typing quit invite respondInvite call post bump unpost block report'.split(
+  ' ',
+)
 export const reads = ['qr', 'load', 'stats', 'logs', 'bans', 'peek']
 export function run(s, { k, t, m, p }, now, site) {
   const admin = k === 'admin',
@@ -279,6 +290,7 @@ export function run(s, { k, t, m, p }, now, site) {
     s.passes = s.passes.filter((x) => x !== pass)
     out = { token: owner.token }
   } else throw new Error('bad')
+  if (!reads.includes(m)) pruneOffers(s, now)
   if (admin && Object.hasOwn(operations, m)) log(s, name, m, now)
   if (!admin) {
     const d = s.today

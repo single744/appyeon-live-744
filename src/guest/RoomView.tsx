@@ -1,7 +1,7 @@
 import { GamesBanner, openGames } from './Games';
 import { GameArt } from '../ui/GameArt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CALLS } from '../../shared/rules';
+import { CALLS, MAX } from '../../shared/rules';
 import type { Room, Who } from '../../shared/types';
 import { useLayer } from '../lib/nav';
 import { canPush, needsHome } from '../lib/push';
@@ -21,7 +21,6 @@ import {
   hint,
   load,
   others,
-  partyOf,
   readRoom,
   retry,
   say,
@@ -89,7 +88,7 @@ export function RoomView() {
           tail={it.tail}
           mine={mine}
           named={!solo || staff}
-          left={mine && m.id > 0 && !staff ? seats?.filter((w) => w.id !== me.id && w.read < m.id).length : 0}
+          left={mine && m.id > 0 && !staff ? seats?.filter((w) => !w.out && w.id !== me.id && w.read < m.id).length : 0}
           pop={m.at > born}
           Av={LiveAv}
           Name={LiveName}
@@ -385,7 +384,8 @@ function Foot({
 }
 
 function Menu({ room, close }: { room: Room; close: () => void }) {
-  const mates = g((s) => partyOf(s, s.me.t).filter((m) => m.id !== s.me.id && !room.who.some((w) => w.id === m.id)));
+  const count = room.who.filter(w => !w.out).length;
+  const full = count >= MAX.room;
   const them = g((s) => others(s, room).filter((w) => w.t !== s.me.t));
   const go = (f: () => void) => () => {
     close();
@@ -399,13 +399,12 @@ function Menu({ room, close }: { room: Room; close: () => void }) {
           note={
             !room.open
               ? '상대가 답장한 뒤에 초대할 수 있어요.'
-              : mates.length
-                ? '같은 테이블의 일행을 이 대화방에 초대해요.'
-                : '초대할 수 있는 일행이 없어요.'
+              : full ? '대화방 정원이 다 찼어요.'
+              : room.pending ? `다른 테이블도 초대할 수 있어요 · ${count}/${MAX.room}명` : '같은 테이블의 일행을 초대해요.'
           }
-          onClick={room.open && mates.length ? go(() => open({ k: 'invite', r: room.id })) : undefined}
+          onClick={room.open && !full ? go(() => open({ k: 'invite', r: room.id })) : undefined}
         >
-          일행 부르기
+          대화방 초대
         </Row>
       )}
       {them.map((w) => (

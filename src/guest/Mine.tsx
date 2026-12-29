@@ -1,10 +1,12 @@
-import type { Room } from '../../shared/types';
-import { clock, useTick } from '../lib/util';
-import { Btn } from '../ui/kit';
+import { useState } from 'react';
+import { LiveAv } from './ui';
+import type { Room, RoomOffer } from '../../shared/types';
+import { clock, useTick, now } from '../lib/util';
+import { Btn, oops } from '../ui/kit';
 import { StaffFace } from '../ui/Thread';
 import { Title } from './Shell';
 import { Faces } from './RoomView';
-import { callStaff, g, openRoom, others, titleOf, type RoomS } from './state';
+import { call, callStaff, g, openRoom, others, titleOf, type RoomS } from './state';
 
 const line = (r: Room, me: string) => {
   const m = r.last;
@@ -15,6 +17,7 @@ const line = (r: Room, me: string) => {
 };
 
 export function Mine() {
+  const offers = g(s=>s.offers);
   const rooms = g((s) =>
     Object.values(s.rooms)
       .filter((r) => r.k === 'dm')
@@ -26,6 +29,7 @@ export function Mine() {
     <>
       <Title t="내 대화" />
       <div className="page talks">
+        {offers.map(o=><Invitation key={o.id} offer={o}/>)}
         <button type="button" className="talk staff" onClick={callStaff}>
           <StaffFace size={52} />
           <span>
@@ -37,7 +41,7 @@ export function Mine() {
         {rooms.map((r) => (
           <Talk key={r.id} r={r} />
         ))}
-        {!rooms.length && (
+        {!rooms.length && !offers.length && (
           <div className="blank">
             <img src="/art/hello.webp" width={134} alt="" />
             <p>아직 대화가 없어요</p>
@@ -80,4 +84,27 @@ function End({ r }: { r: RoomS }) {
       {r.unread > 0 && <b className="cnt">{r.unread > 99 ? '99+' : r.unread}</b>}
     </span>
   );
+}
+
+function Invitation({offer}: {offer:RoomOffer}){
+  const [busy,setBusy]=useState(false);
+  useTick(1000);
+  const left=Math.max(0,Math.ceil((offer.until-now())/1000));
+  async function respond(accept:boolean){
+    setBusy(true);
+    try{
+      const room=await call('respondInvite',{id:offer.id,accept});
+      g.set(s=>({offers:s.offers.filter(x=>x.id!==offer.id),rooms:room?{...s.rooms,[room.id]:s.rooms[room.id]??room}:s.rooms}));
+      if(room)openRoom(room.id);
+    }catch(e){oops(e)}finally{setBusy(false)}
+  }
+  if(!left)return null;
+  return <article className="invite-card">
+    <div><LiveAv who={offer.by} size={44}/><div>
+      <strong>{offer.by.t}번 · {offer.by.nick}님의 초대</strong>
+      <p>{offer.tables.join('·')}번 테이블 · 대화 중 {offer.count}명</p>
+    </div><time>{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</time></div>
+    <footer><Btn tone="white" disabled={busy} onClick={()=>void respond(false)}>거절</Btn>
+    <Btn disabled={busy} onClick={()=>void respond(true)}>수락하고 입장</Btn></footer>
+  </article>;
 }

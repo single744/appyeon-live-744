@@ -2151,3 +2151,19 @@ input[aria-invalid='true'] {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
+
+.invite-tools {position:sticky;top:0;z-index:2;background:var(--surface);padding:4px 0 12px}
+.invite-tools p,.invite-empty {color:var(--mute);font-size:14px}
+.invite-tools p {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.invite-tools b {color:var(--accent);white-space:nowrap}
+.invite-tools input {width:100%;padding:13px 15px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;border-radius:14px}
+.invite-list .who small {display:block;margin:0 0 3px}
+.invite-list .go {min-height:42px;min-width:64px}
+.invite-list .go:disabled {color:var(--mute);background:var(--surface2)}
+.invite-empty {text-align:center;padding:32px 0}
+.invite-card {background:var(--tint);border:1px solid #b69dff47;border-radius:20px;padding:16px;margin:12px 0}
+.invite-card>div {display:flex;align-items:center;gap:10px;font-size:15px;overflow-wrap:anywhere}
+.invite-card time {margin-left:auto;color:var(--accent);font:700 15px var(--display);white-space:nowrap}
+.invite-card p {font-size:13px;color:#d5cce9;margin-top:4px}
+.invite-card footer {display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:14px}
+.invite-card .btn {min-height:44px}

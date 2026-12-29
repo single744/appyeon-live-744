@@ -1,6 +1,6 @@
 import type { Game, GameSnap } from '../../shared/games';
 import { label } from '../../shared/rules';
-import type { Ask, Bye, Conf, EventKind, EventMap, GuestApi, JoinOut, Me, Member, Msg, Party, Post, Room, Snap, Table, Who } from '../../shared/types';
+import type { Ask, Bye, Conf, EventKind, EventMap, GuestApi, JoinOut, Me, Member, Msg, Party, Post, Room, RoomOffer, Snap, Table, Who } from '../../shared/types';
 import { onHide, tab } from '../lib/again';
 import { ApiError, insist, Link, once, seatOnce, shaky, type NetState } from '../lib/net';
 import { create } from '../lib/store';
@@ -32,6 +32,7 @@ export interface Guest extends GameSnap {
   outbox: Record<string, Local[]>;
   blocks: string[];
   /** 좌석 확인 요청 대기열 */
+  offers: RoomOffer[];
   asks: Ask[];
   typing: Record<string, { who: string; at: number }>;
   bye: Bye | null;
@@ -72,6 +73,7 @@ export const g = create<Guest>({
   logs: {},
   outbox: {},
   blocks: [],
+  offers: [],
   asks: [],
   typing: {},
   bye: null,
@@ -88,10 +90,13 @@ export const g = create<Guest>({
   view: 0,
 });
 
-let link: Link<GuestApi, Snap> | null = null;
+type LiveApi = GuestApi & {
+  respondInvite: [{ id: string; accept: boolean }, (Room & { unread: number }) | null];
+};
+let link: Link<LiveApi, Snap> | null = null;
 export const token = () => save.get<string>('token');
-export const call: Link<GuestApi, Snap>['call'] = (m, p) => (link ? link.call(m, p) : Promise.reject(new ApiError('gone')));
-export const hint: Link<GuestApi, Snap>['hint'] = (m, p) => link?.hint(m, p);
+export const call: Link<LiveApi, Snap>['call'] = (m, p) => (link ? link.call(m, p) : Promise.reject(new ApiError('gone')));
+export const hint: Link<LiveApi, Snap>['hint'] = (m, p) => link?.hint(m, p);
 
 /** 다른 탭의 QR 입장과 분리된 현재 탭 좌석 토큰 */
 let own = '';
@@ -100,7 +105,7 @@ export function enter(tok: string) {
   own = tok;
   save.set('token', tok);
   link?.stop();
-  link = new Link<GuestApi, Snap>('guest', tok, {
+  link = new Link<LiveApi, Snap>('guest', tok, {
     snap,
     event,
     bye: goodbye,
@@ -247,6 +252,7 @@ function snap(s: Snap) {
     outbox: unsent(s.me.id),
     blocks: s.blocks,
     asks: s.asks,
+    offers: s.offers ?? [],
     vapid: s.vapid,
     bye: null,
     room: prev.room && rooms[prev.room] ? prev.room : null,
@@ -276,6 +282,17 @@ export function receiveGame(game: Game) {
 }
 
 const on: { [K in EventKind]?: (d: EventMap[K]) => void } = {
+  offers: (offers) => {
+    const prev = g.get();
+    const next = offers.find(o => !prev.offers.some(x => x.id === o.id));
+    g.set({offers});
+    if (next && (prev.tab !== 'mine' || prev.room || prev.draft)) {
+      ding();
+      toast(`${next.by.t}번 · ${next.by.nick}님의 단체 채팅 초대`, {
+        ms: 6000, act: {label:'보기',run:()=>g.set({tab:'mine',room:null,draft:null})},
+      });
+    }
+  },
   game: receiveGame,
   ungame: ({ id }) => g.set((s) => ({ games: s.games.filter((x) => x.id !== id) })),
   played: ({ id, round, who }) => g.set((s) => ({
@@ -397,7 +414,7 @@ function goodbye(b: Bye) {
   save.set('seen', null);
   hush();
   // 초기 응답 전 퇴장 시 전환 효과 해제
-  if (s.phase === 'in' || s.phase === 'boot' || (s.phase === 'entry' && !s.code)) g.set({ phase: 'ended', shutter: null, bye, room: null, draft: null, asks: [], games: [], popup: null, move: null, pop: null, outbox: {}, logs: {}, seen: 0, tab: 'lobby' });
+  if (s.phase === 'in' || s.phase === 'boot' || (s.phase === 'entry' && !s.code)) g.set({ phase: 'ended', shutter: null, bye, room: null, draft: null, offers: [], asks: [], games: [], popup: null, move: null, pop: null, outbox: {}, logs: {}, seen: 0, tab: 'lobby' });
 }
 
 // 알림
@@ -592,8 +609,8 @@ export const useWho = (w: Who): Who => g((s) => s.members[w.id] ?? (w.id === s.m
 
 export const partyOf = (s: Guest, no: number) => Object.values(s.members).filter((m) => m.t === no);
 export const countOf = (list: Member[]) => ({ m: list.filter((x) => x.g === 'm').length, f: list.filter((x) => x.g === 'f').length });
-export const others = (s: Guest, r: Room) => r.who.filter((w) => w.id !== s.me.id);
-export const unreadTotal = (s: Guest) => Object.values(s.rooms).reduce((n, r) => n + r.unread, 0);
+export const others = (s: Guest, r: Room) => r.who.filter((w) => w.id !== s.me.id && (!w.out || !!r.end));
+export const unreadTotal = (s: Guest) => s.offers.length + Object.values(s.rooms).reduce((n, r) => n + r.unread, 0);
 export const needScan = (s: Guest) => s.conf.recheck > 0 && s.me.ok < now() - s.conf.recheck * 3600e3;
 export const muted = (s: Guest) => (s.me.mute && s.me.mute > now() ? s.me.mute : null);
 export const myPost = (s: Guest) => s.posts.find((p) => p.t === s.me.t);

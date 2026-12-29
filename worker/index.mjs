@@ -320,7 +320,7 @@ export class Store extends DurableObject {
     try {
       this.maintain()
       if (path === '/api/health')
-        return json(this.env.ADMIN_PASSWORD?.length >= 12 ? { ok: true } : { ok: false, need: ['ADMIN_PASSWORD'] })
+        return json(this.env.ADMIN_PASSWORD?.length >= 12 ? { ok: true, groupInvites: true } : { ok: false, need: ['ADMIN_PASSWORD'] })
       if (!this.env.ADMIN_PASSWORD || this.env.ADMIN_PASSWORD.length < 12) return json({ x: 'setup' })
       if (path === '/api/ws' && req.headers.get('Upgrade')?.toLowerCase() === 'websocket')
         return this.connect(ip, origin)

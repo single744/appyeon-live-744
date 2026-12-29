@@ -66,7 +66,16 @@ export interface Seat extends Who {
 /** left: 상대가 방을 나감, gone: 상대 테이블이 자리를 떠남 */
 export type RoomEnd = 'left' | 'gone';
 
+export interface RoomOffer {
+  id: string;
+  by: Who;
+  tables: number[];
+  count: number;
+  until: number;
+}
+
 export interface Room {
+  pending?: string[];
   id: string;
   k: 'dm' | 'staff';
   at: number;
@@ -167,6 +176,7 @@ export interface Ask {
 }
 
 export interface Snap extends GameSnap {
+  offers?: RoomOffer[];
   seq: number;
   now: number;
   me: Me;
@@ -313,6 +323,7 @@ export interface Ban {
 // 실시간 이벤트
 
 export interface EventMap extends GameEvents {
+  offers: RoomOffer[];
   msg: { r: string; m: Msg };
   del: { r: string; id: number; by: 'self' | 'staff' };
   member: Member;
