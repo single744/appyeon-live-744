@@ -1,3 +1,4 @@
+import { maintainLiar } from './liar.mjs'
 import { seat, tickSeats, asks, bye, clean } from './seats.mjs'
 import { chat, rooms, lobby, offers, pruneOffers } from './chat.mjs'
 import { action, view, advance } from './game.mjs'
@@ -97,7 +98,7 @@ export function tick(s, now) {
   if (s.reportDevices)
     for (const key of Object.keys(s.reportDevices))
       if (!s.reports.some((r) => r.id === key)) delete s.reportDevices[key]
-  return [tickSeats(s, now), advance(s, now), pruneOffers(s, now), dirty].some(Boolean)
+  return [tickSeats(s, now), advance(s, now), maintainLiar(s, now), pruneOffers(s, now), dirty].some(Boolean)
 }
 function member(m, now) {
   const { id, t, nick, g, face, photo, dm } = m
@@ -290,7 +291,10 @@ export function run(s, { k, t, m, p }, now, site) {
     s.passes = s.passes.filter((x) => x !== pass)
     out = { token: owner.token }
   } else throw new Error('bad')
-  if (!reads.includes(m)) pruneOffers(s, now)
+  if (!reads.includes(m)) {
+    pruneOffers(s, now)
+    maintainLiar(s, now)
+  }
   if (admin && Object.hasOwn(operations, m)) log(s, name, m, now)
   if (!admin) {
     const d = s.today

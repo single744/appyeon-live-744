@@ -1,3 +1,4 @@
+import { liarView } from './liar.mjs'
 import { seat as manageSeat, clean, mask, maskPhone } from './seats.mjs'
 const MAX = { msg: 300, title: 34, people: 20, room: 8 }
 const WHY = ['욕설·비방', '성적인 말', '불쾌한 사진', '도배·광고', '손님이 아닌 것 같음', '기타']
@@ -65,6 +66,7 @@ function snapshot(s, r, me, admin) {
   const list = history(s, r, me).filter((m) => !admin || m.k !== 'info')
   const room = { id, k, at, from, open, end, who: people, last: list.at(-1) ?? null }
   if (!admin && k === 'dm') {
+    if (r.liar && !end) room.liar = liarView(r.liar, me.id)
     room.pending = (s.offers || []).filter((o) => o.r === r.id).map((o) => o.to)
   }
   if (admin) {

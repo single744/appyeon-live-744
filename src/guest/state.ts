@@ -90,7 +90,9 @@ export const g = create<Guest>({
   view: 0,
 });
 
+export type LiarRequest = { r: string; game?: string; op: 'create'|'start'|'cancel'|'join'|'leave'|'ready'|'clue'|'voteStart'|'vote'|'guess'; mode?: 'chat'|'talk'; topic?: string; reveal?: boolean; text?: string; target?: string };
 type LiveApi = GuestApi & {
+  gameLiar: [LiarRequest, null];
   respondInvite: [{ id: string; accept: boolean }, (Room & { unread: number }) | null];
 };
 let link: Link<LiveApi, Snap> | null = null;
@@ -360,12 +362,23 @@ const on: { [K in EventKind]?: (d: EventMap[K]) => void } = {
   post: (p) => g.set((s) => ({ posts: [p, ...s.posts.filter((x) => x.id !== p.id && x.t !== p.t)].sort(byTime) })),
   unpost: ({ id }) => g.set((s) => ({ posts: s.posts.filter((p) => p.id !== id) })),
   conf: (conf) => g.set({ conf }),
-  room: (r) =>
+  room: (r) => {
+    const prev = g.get();
+    const x = r.liar;
+    const before = prev.rooms[r.id]?.liar;
+    if (before && !x && before.phase !== 'done' && before.players.includes(prev.me.id)) {
+      toast(before.phase === 'waiting' ? '라이어 게임 모집이 끝났어요.' : '라이어 게임이 중단됐어요.');
+    }
+    if (x?.phase === 'waiting' && prev.rooms[r.id]?.liar?.game !== x.game && x.host !== prev.me.id && prev.room !== r.id) {
+      const host = r.who.find(w=>w.id === x.host);
+      toast((host?.nick ?? '손님') + '님이 라이어 게임을 열었어요', { ms:6000, act:{label:'대화방', run:()=>openRoom(r.id)} });
+    }
     g.set((s) => {
       const old = s.rooms[r.id];
       const games = r.end ? s.games.filter((x) => x.scope !== 'room' || x.r !== r.id) : s.games;
       return { games, rooms: { ...s.rooms, [r.id]: { ...r, last: r.last ?? old?.last ?? null, unread: old?.unread ?? 0 } } };
-    }),
+    });
+  },
   unroom: ({ id }) =>
     g.set((s) => {
       const { [id]: _, ...rooms } = s.rooms;

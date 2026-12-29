@@ -34,6 +34,7 @@ import {
   type Item,
 } from './game';
 import '../styles/games.css';
+import { LiarSetup, LiarPanel, LiarEntry } from './Liar';
 
 export { openGames };
 
@@ -132,6 +133,10 @@ export function GamesBanner({ roomId }: { roomId?: string }) {
 }
 
 function Picker({ roomId }: { roomId?: string }) {
+  const [setup, setSetup] = useState(false);
+  const [dismissedRound, dismissRound] = useState('');
+  const room = g((s) => (roomId ? s.rooms[roomId] : undefined));
+  const round = room?.liar;
   const [kind, select] = useState<GameKind>('rps');
   const [busy, setBusy] = useState(false);
   const list = useFeed(roomId).filter((x) => !isGame(x) || x.status !== 'cancelled');
@@ -141,6 +146,9 @@ function Picker({ roomId }: { roomId?: string }) {
     const room = s.rooms[roomId];
     return room?.k === 'dm' && room.open && !room.end ? room.who.filter((x) => !x.out).length : 0;
   });
+  const group = import.meta.env.VITE_CLOUD === '1' && room && size >= 3;
+  const showRound = group && round && (round.phase !== 'done' || dismissedRound !== round.game);
+  const configuring = group && !current && setup;
   const send = async () => {
     if (busy || current) return;
     setBusy(true);
@@ -154,53 +162,68 @@ function Picker({ roomId }: { roomId?: string }) {
   };
   return (
     <Sheet
-      title="미니게임"
+      title={showRound || configuring ? '라이어 게임' : '미니게임'}
       close={() => {
         const panel = panels.get().panel;
         if (panel && 'picker' in panel) close();
       }}
     >
-      <div className="gm-picker">
-        {list.length > 0 && (
-          <div className="gm-feed">
-            {list.map((x) => (
-              <FeedRow key={x.id} item={x} />
-            ))}
-          </div>
-        )}
-        {current ? (
-          <p>진행 중인 게임이 끝나면 새로 열 수 있어요.</p>
-        ) : !size ? (
-          <p>초대할 수 없는 대화방이에요.</p>
-        ) : (
-          <>
-            <div className="gm-audience">
-              <Users size={18} />
-              {roomId ? '이 대화방' : '우리 테이블'} · 나 포함 {size}명
-            </div>
-            <div className="gm-cards" role="group" aria-label="게임 고르기">
-              {GAME_KINDS.map((k) => (
-                <button key={k} type="button" disabled={busy} aria-pressed={kind === k} onClick={() => select(k)}>
-                  {kind === k && (
-                    <i>
-                      <Check size={13} strokeWidth={3} />
-                    </i>
-                  )}
-                  <GameArt kind={k} size={66} />
-                  {GAME_NAMES[k]}
-                </button>
+      {showRound ? (
+        <LiarPanel
+          key={round.game}
+          room={room}
+          x={round}
+          menu={(again) => {
+            dismissRound(round.game);
+            setSetup(again);
+          }}
+        />
+      ) : configuring ? (
+        <LiarSetup room={room} back={() => setSetup(false)} started={() => setSetup(false)} />
+      ) : (
+        <div className="gm-picker">
+          {list.length > 0 && (
+            <div className="gm-feed">
+              {list.map((x) => (
+                <FeedRow key={x.id} item={x} />
               ))}
             </div>
-            <p aria-live="polite">
-              {rules[kind]}
-              {size === 1 && ' 일행이 입장하면 초대가 보여요.'}
-            </p>
-            <Btn big busy={busy} onClick={send}>
-              {size === 1 ? '대기방 열기' : (roomId ? '대화방' : '우리 테이블') + '에 초대 보내기'}
-            </Btn>
-          </>
-        )}
-      </div>
+          )}
+          {current ? (
+            <p>진행 중인 게임이 끝나면 새로 열 수 있어요.</p>
+          ) : !size ? (
+            <p>초대할 수 없는 대화방이에요.</p>
+          ) : (
+            <>
+              <div className="gm-audience">
+                <Users size={18} />
+                {roomId ? '이 대화방' : '우리 테이블'} · 나 포함 {size}명
+              </div>
+              {group && <LiarEntry start={() => setSetup(true)} />}
+              <div className="gm-cards" role="group" aria-label="게임 고르기">
+                {GAME_KINDS.map((k) => (
+                  <button key={k} type="button" disabled={busy} aria-pressed={kind === k} onClick={() => select(k)}>
+                    {kind === k && (
+                      <i>
+                        <Check size={13} strokeWidth={3} />
+                      </i>
+                    )}
+                    <GameArt kind={k} size={66} />
+                    {GAME_NAMES[k]}
+                  </button>
+                ))}
+              </div>
+              <p aria-live="polite">
+                {rules[kind]}
+                {size === 1 && ' 일행이 입장하면 초대가 보여요.'}
+              </p>
+              <Btn big busy={busy} onClick={send}>
+                {size === 1 ? '대기방 열기' : (roomId ? '대화방' : '우리 테이블') + '에 초대 보내기'}
+              </Btn>
+            </>
+          )}
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -214,14 +237,7 @@ function Dialog({ item }: { item: Item }) {
   const top = !game || game.status === 'waiting';
   return (
     <div className={'veil mid gm-veil' + (top ? ' gm-top' : '')} onClick={(e) => e.target === e.currentTarget && closeItem()}>
-      <div
-        className="gm-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={game ? gameTitle(game) : '매장 공지'}
-        ref={box}
-        tabIndex={-1}
-      >
+      <div className="gm-dialog" role="dialog" aria-modal="true" aria-label={game ? gameTitle(game) : '매장 공지'} ref={box} tabIndex={-1}>
         <button className="gm-x" type="button" aria-label="닫기" onClick={closeItem}>
           <X size={21} />
         </button>
@@ -417,15 +433,11 @@ function Play({ game }: { game: Game }) {
       <h2>{gameTitle(game)}</h2>
       {out || over || submitted || kind === 'draw' ? (
         <>
-          <Hero
-            art={rps && submitted && input?.choice && (input.choice === 'rock' || input.choice === 'paper') ? input.choice : kind}
-          />
+          <Hero art={rps && submitted && input?.choice && (input.choice === 'rock' || input.choice === 'paper') ? input.choice : kind} />
           {out ? (
             <>
               <h3>{mine ? '이번 판에서 탈락했어요' : '참여가 마감됐어요'}</h3>
-              <p>
-                {rps && house ? '지난 판 ' + opponent(game) + '의 선택 · ' + choiceName[house] : '게임이 끝나면 결과를 볼 수 있어요.'}
-              </p>
+              <p>{rps && house ? '지난 판 ' + opponent(game) + '의 선택 · ' + choiceName[house] : '게임이 끝나면 결과를 볼 수 있어요.'}</p>
               <Btn big onClick={() => dismiss(game)}>
                 닫기
               </Btn>

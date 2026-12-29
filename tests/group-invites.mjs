@@ -45,6 +45,14 @@ function setup() {
     accept,
     r,
     first: m.id,
+    admin() {
+      const t = crypto.randomUUID()
+      s.admins.push({ token: t, name: '카운터', until: now + 60000 })
+      return {
+        snap: () => sync(s, 'admin', t, now).snap,
+        play: (p) => run(s, { k: 'admin', t, m: 'gameLiar', p }, now),
+      }
+    },
     advance(ms) {
       now += ms
       s = JSON.parse(JSON.stringify(s))
@@ -117,3 +125,137 @@ for (const kind of ['draw', 'tap', 'quick', 'five', 'minority', 'rps'])
     assert.deepEqual(snap(2).games, snap(3).games)
     assert.deepEqual(snap(4).games, [])
   })
+
+for (const [mode, topic, reveal] of [
+  ['chat', '랜덤', false],
+  ['chat', '음식', true],
+  ['talk', '랜덤', true],
+  ['talk', '동물', true],
+]) {
+  test('라이어 게임 ' + [mode, topic, reveal].join(' '), () => {
+    const { id, call, snap, send, invite, accept, r, advance, admin } = setup()
+    const staff = admin()
+    const opts = { r, op: 'create', mode, topic, reveal }
+    assert.throws(() => call(1, 'gameLiar', opts))
+    assert.throws(() => call(1, 'gameLiar', { ...opts, r: 'lobby' }))
+    const service = send(1, 'call', { b: '안녕하세요' }).room.id
+    assert.throws(() => call(1, 'gameLiar', { ...opts, r: service }))
+    invite(3)
+    accept(3)
+    assert.throws(() => staff.play(opts))
+    assert.throws(() => call(4, 'gameLiar', opts))
+    call(1, 'gameLiar', opts)
+    const view = (i) => snap(i).rooms.find((q) => q.id === r)?.liar
+    const game = view(1).game
+    const act = (i, op, p = {}) => call(i, 'gameLiar', { r, game, op, ...p })
+    assert.throws(() => call(1, 'gameCreate', { kind: 'draw', r }))
+    assert.equal(view(1).topic, topic === '랜덤' ? undefined : topic)
+    act(2, 'join')
+    assert.throws(() => act(1, 'start'))
+    act(3, 'join')
+    assert.throws(() => act(2, 'start'))
+    act(1, 'start')
+    invite(4)
+    accept(4)
+    assert.equal(view(4).role, undefined)
+    assert.equal(view(4).word, undefined)
+    assert.throws(() => act(4, 'join'))
+    const players = [1, 2, 3]
+    const spy = players.find((i) => view(i).role === 'liar')
+    const citizens = players.filter((i) => i !== spy)
+    const word = view(citizens[0]).word
+    assert.ok(word)
+    assert.equal(view(citizens[1]).word, word)
+    assert.ok(!JSON.stringify(snap(spy)).includes(word))
+    assert.equal(view(spy).topic, reveal ? view(citizens[0]).topic : undefined)
+    assert.ok(!JSON.stringify(staff.snap()).includes(game))
+    assert.ok(!JSON.stringify(staff.snap()).includes(word))
+    for (const i of players) act(i, 'ready')
+    advance(1000)
+    const before = call(1, 'load', { r }).list.length
+    for (const uid of view(1).players) {
+      const n = players.find((i) => id(i) === uid)
+      assert.throws(() => act((n % 3) + 1, 'clue', { text: '순서 아님' }))
+      assert.equal(view(n).phase, 'clue')
+      act(n, 'clue', mode === 'chat' ? { text: '힌트입니다' } : {})
+    }
+    assert.equal(call(1, 'load', { r }).list.length - before, mode === 'chat' ? 3 : 0)
+    assert.equal(view(1).phase, 'discuss')
+    act(1, 'voteStart')
+    assert.throws(() => act(1, 'vote', { target: id(1) }))
+    act(citizens[0], 'vote', { target: id(spy) })
+    assert.throws(() => act(citizens[0], 'vote', { target: id(spy) }))
+    assert.equal(view(spy).votes, undefined)
+    act(citizens[1], 'vote', { target: id(spy) })
+    act(spy, 'vote', { target: id(citizens[0]) })
+    assert.equal(view(spy).phase, 'guess')
+    assert.throws(() => act(citizens[0], 'guess', { text: word }))
+    act(spy, 'guess', { text: mode === 'talk' ? word : '틀린답' })
+    assert.equal(view(1).phase, 'done')
+    assert.equal(view(2).result, mode === 'talk' ? 'correct' : 'miss')
+    assert.equal(view(3).spy, id(spy))
+    assert.equal(view(spy).word, word)
+    call(2, 'gameLiar', opts)
+    assert.throws(() => act(1, 'cancel'))
+    advance(121000)
+    assert.equal(view(1), undefined)
+  })
+}
+
+test('라이어 게임 시간 만료, 동점 및 퇴장 처리', () => {
+  const { call, snap, invite, accept, r, advance } = setup()
+  for (const i of [3, 4]) {
+    invite(i)
+    accept(i)
+  }
+  const view = () => snap(1).rooms[0].liar
+  const play = (i, op) => call(i, 'gameLiar', { r, op, mode: 'talk', topic: '장소', reveal: true, game: view()?.game })
+  play(1, 'create')
+  play(2, 'join')
+  play(3, 'join')
+  play(1, 'start')
+  for (const phase of ['ready', 'clue', 'clue', 'clue', 'discuss', 'vote']) {
+    assert.equal(view().phase, phase)
+    advance(view().until - snap(1).now + 10)
+  }
+  assert.equal(view().result, 'tie')
+  play(1, 'create')
+  play(2, 'join')
+  play(3, 'join')
+  play(1, 'start')
+  call(3, 'quit', { r })
+  assert.equal(view(), undefined)
+  call(1, 'gameCreate', { kind: 'draw', r })
+  assert.throws(() => play(1, 'create'))
+})
+
+test('8인 대화방의 익명 투표와 라이어 도주', () => {
+  const { id, call, snap, r, invite, accept } = setup()
+  for (let i = 3; i <= 8; i++) {
+    invite(i)
+    accept(i)
+  }
+  const view = (i) => snap(i).rooms.find((room) => room.id === r).liar
+  const play = (i, op, target) =>
+    call(i, 'gameLiar', { r, game: view(i)?.game, op, target, mode: 'talk', topic: '스포츠', reveal: true })
+  play(1, 'create')
+  const all = [1, 2, 3, 4, 5, 6, 7, 8]
+  for (const i of all.slice(1)) play(i, 'join')
+  play(1, 'start')
+  assert.equal(all.filter((i) => view(i).role === 'liar').length, 1)
+  const citizen = all.find((i) => view(i).role === 'citizen')
+  for (const i of all) play(i, 'ready')
+  for (const uid of view(1).players)
+    play(
+      all.find((i) => id(i) === uid),
+      'clue',
+    )
+  play(1, 'voteStart')
+  for (const i of all) {
+    assert.equal(view(i).totals, undefined)
+    play(i, 'vote', id(i === citizen ? (i % 8) + 1 : citizen))
+  }
+  assert.equal(view(8).result, 'escape')
+  assert.equal(Math.max(...view(1).totals), 7)
+  assert.equal(view(1).votes, undefined)
+})

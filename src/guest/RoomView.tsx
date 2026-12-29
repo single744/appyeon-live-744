@@ -1,3 +1,4 @@
+import { LiarBanner } from './Liar';
 import { GamesBanner, openGames } from './Games';
 import { GameArt } from '../ui/GameArt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -156,7 +157,7 @@ export function RoomView() {
           </button>
         )}
       </header>
-      {room?.k === 'dm' && room.open && !room.end && <GamesBanner roomId={room.id} />}
+      {room?.k === 'dm' && room.open && !room.end && (room.liar ? <LiarBanner room={room} x={room.liar} /> : <GamesBanner roomId={room.id} />)}
       {people && room && <RoomPeople list={others(g.get(), room)} close={() => setPeople(false)} />}
       <Net />
       {room && <Stranger room={room} />}

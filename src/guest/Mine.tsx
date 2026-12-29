@@ -9,6 +9,8 @@ import { Faces } from './RoomView';
 import { call, callStaff, g, openRoom, others, titleOf, type RoomS } from './state';
 
 const line = (r: Room, me: string) => {
+  if (r.liar?.phase === 'waiting') return '라이어 게임 · 참가자 모집 중';
+  if (r.liar && r.liar.phase !== 'done') return '라이어 게임 진행 중';
   const m = r.last;
   if (!m) return '대화를 시작해 보세요';
   if (m.del) return '지운 글이에요';

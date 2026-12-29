@@ -74,7 +74,29 @@ export interface RoomOffer {
   until: number;
 }
 
+export interface LiarRound {
+  game: string;
+  host: string;
+  mode: 'chat' | 'talk';
+  players: string[];
+  phase: 'waiting' | 'ready' | 'clue' | 'discuss' | 'vote' | 'guess' | 'done';
+  until: number;
+  turn: number;
+  random: boolean;
+  reveal: boolean;
+  topic?: string;
+  role?: 'liar' | 'citizen';
+  word?: string;
+  count?: number;
+  sent?: boolean;
+  hints?: number[];
+  spy?: string;
+  totals?: number[];
+  result?: 'tie' | 'escape' | 'correct' | 'miss';
+}
+
 export interface Room {
+  liar?: LiarRound;
   pending?: string[];
   id: string;
   k: 'dm' | 'staff';

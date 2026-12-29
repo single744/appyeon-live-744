@@ -1,3 +1,5 @@
+import { playLiar, busy } from './liar.mjs'
+import { chat } from './chat.mjs'
 const windows = { rps: 10000, quick: 6000, five: 10000, tap: 5000, draw: 0, minority: 12000 }
 const hands = ['rock', 'paper', 'scissors']
 const beats = { rock: 'paper', paper: 'scissors', scissors: 'rock' }
@@ -131,6 +133,8 @@ function create(s, me, p, now) {
       const room = s.rooms.find((x) => x.id === r)
       if (!seated(room, me)) fail('ended')
       if (!room.open) fail('wait')
+      if (busy(room)) fail('full')
+      delete room.liar
     }
   } else {
     if (p.prize !== undefined) prize = clean(p.prize, 40)
@@ -352,6 +356,10 @@ export function action(s, me, admin, method, p, now) {
     const seconds = p.seconds === undefined ? 30 : checkInt(p.seconds, 5, 120)
     s.popup = b ? { id: crypto.randomUUID(), b, at: now, until: now + seconds * 1000 } : null
     return s.popup
+  }
+  if (method === 'gameLiar') {
+    if (admin) fail('auth')
+    return playLiar(s, me, p, now, (body) => chat(s, me, false, '', 'say', body, now), limit)
   }
   if (method === 'gameCreate') return create(s, me, p, now)
   if (!['gameJoin', 'gameLeave', 'gameStart', 'gameCancel', 'gamePlay', 'gameHand'].includes(method)) fail()

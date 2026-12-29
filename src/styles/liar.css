@@ -1,0 +1,233 @@
+.lr-entry,
+.lr-banner,
+.lr-secret,
+.lr-status,
+.lr-pair button,
+.lr-topics button,
+.lr-options button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lr-entry,
+.lr-secret {
+  width: 100%;
+  background: var(--tint);
+  border-radius: 18px;
+  text-align: left;
+  padding: 14px;
+  gap: 14px;
+  font-weight: 750;
+  font-size: 18px;
+}
+.lr-mark {
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  width: 49px;
+  height: 49px;
+  background: var(--accent);
+  color: var(--deep);
+  transform: rotate(-7deg);
+}
+.lr-entry > svg,
+.lr-status span {
+  margin-left: auto;
+}
+.lr-entry small,
+.lr-secret small {
+  display: block;
+  font-size: 13px;
+  font-weight: 530;
+  color: #d1c6ec;
+  margin-top: 4px;
+}
+.lr-banner {
+  flex: none;
+  background: var(--tint);
+  margin: 7px 12px;
+  padding: 0 13px;
+  height: 48px;
+  font-size: 14px;
+  border-radius: 14px;
+  text-align: left;
+}
+.lr-banner b,
+.lr-banner svg,
+.lr-status b,
+.lr-score b {
+  color: var(--accent);
+}
+.lr-banner span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lr-banner time,
+.lr-status span {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.lr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 4px;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.lr h2 {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  font-weight: 760;
+}
+.lr h3 {
+  font-size: 16px;
+  font-weight: 690;
+}
+.lr p,
+.lr h2 small,
+.lr-status {
+  font-size: 14px;
+  color: var(--mute);
+  font-weight: 520;
+  line-height: 1.55;
+}
+.lr-status {
+  padding: 0 2px;
+  font-weight: 620;
+}
+.lr-topics,
+.lr-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.lr-topics button,
+.lr-pair button,
+.lr-options button {
+  justify-content: center;
+  background: var(--surface2);
+  border-radius: 13px;
+  padding: 0 14px;
+  min-height: 42px;
+  font-size: 15px;
+  font-weight: 640;
+}
+.lr-topics button {
+  border-radius: 22px;
+}
+.lr button[aria-pressed='true'] {
+  color: #d6caff;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  background: var(--tint);
+}
+.lr-pair,
+.lr-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.lr-pair button,
+.lr-options button {
+  min-height: 50px;
+  padding: 6px;
+}
+.lr .btn,
+.lr-form input {
+  width: 100%;
+}
+.lr-back {
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 42px;
+  color: var(--mute);
+}
+.lr-roster span {
+  font-size: 14px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--surface2);
+}
+.lr-secret {
+  justify-content: center;
+  text-align: center;
+  min-height: 98px;
+  font-size: 21px;
+  position: relative;
+  padding: 12px 38px;
+}
+.lr-secret svg {
+  position: absolute;
+  left: 14px;
+  color: var(--accent);
+}
+.lr-secret[aria-expanded='true'] {
+  background: #173832;
+  color: var(--mint);
+}
+.lr-secret[aria-expanded='true'] :is(small, svg) {
+  color: #aff0df;
+}
+.lr-form {
+  display: grid;
+  gap: 10px;
+}
+.lr-form input {
+  min-width: 0;
+  border-radius: 14px;
+  padding: 15px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.lr-score,
+.lr-hints {
+  background: var(--surface2);
+  padding: 12px 15px;
+  border-radius: 15px;
+}
+.lr-score p {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.lr-score b {
+  font-size: 17px;
+}
+.lr-score p + p,
+.lr-hints p + p {
+  margin-top: 7px;
+}
+.lr-hints p {
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+.lr-hints b {
+  display: inline-block;
+  color: var(--mint);
+  margin-right: 10px;
+}
+.lr-result {
+  text-align: center;
+  padding: 12px 0;
+}
+.lr-result svg {
+  color: var(--accent);
+}
+.lr-result h2 {
+  font-size: 28px;
+  margin: 6px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lr-entry,
+  .lr-banner,
+  .lr-result,
+  .lr-secret[aria-expanded='true'] {
+    animation: gm-in 0.2s ease-out;
+  }
+}
