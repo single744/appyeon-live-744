@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 import { badNick, FIX_SEX, hasSwear, label, mask, maskPhone, MAX, WHY } from '../shared/rules.js';
 import type { ErrCode, FullConf, Gender, GuestApi, JoinOut, Me, Msg, OpenApi, Party, Post, Room, Turn } from '../shared/types.js';
@@ -233,7 +232,6 @@ function ring(s: Said & { ok: Msg }, room: string, first = false) {
   const who = s.ok.who;
   if (!who || s.dup) return;
   const name = label(who.t, who.nick);
-  if (s.staff) tellDesk(`${who.t}번 테이블 호출`, s.ok.b.slice(0, 80), `r:${room}`);
   if (!s.to?.length) return;
   waitUntil(
     notify(s.to, {
@@ -343,13 +341,6 @@ async function unsay(c: Ctx, raw: unknown): Out<'unsay'> {
       where id = ${p.id} and mid = ${c.mid} and not del returning room`;
     if (!m) return;
     ev.push({ to: await hearers(t, m.room), k: 'del', d: { r: m.room ?? 'lobby', id: p.id, by: 'self' } });
-    if (!m.room) return;
-    // 요청 메시지를 모두 삭제하면 직원 호출 해제
-    const [r] = await t<{ id: string }[]>`
-      update tt.rooms r set todo = x.id is not null, ask = x.id from tt.rooms q left join lateral (
-        select min(m.id) as id from tt.messages m where m.room = q.id and m.id >= q.ask and m.mid is not null and not m.del) x on true
-      where q.id = ${m.room} and r.id = q.id and r.kind = 'staff' and r.todo returning r.id`;
-    if (r) await showRooms(t, ev, [r.id]);
   }, false);
   return null;
 }
@@ -377,6 +368,7 @@ async function load(c: Ctx, raw: unknown): Out<'load'> {
   }
   const rows = await db()<{ data: Msg }[]>`
     select data from tt.messages where room is not distinct from ${room}::uuid and id > ${since} and id < ${before}
+      and (kind = 'staff' or not exists (select 1 from tt.rooms r where r.id = ${room}::uuid and r.kind = 'staff'))
     order by id desc limit ${n + 1}`;
   return { list: rows.slice(0, n).map((r) => r.data).reverse(), more: rows.length > n };
 }
@@ -452,21 +444,6 @@ async function invite(c: Ctx, raw: unknown): Out<'invite'> {
     ev.push({ to: [], k: 'tell', d: { room: p.r, kind: 'info', b: `${o.nick}님이 들어왔어요`, who: null } });
   });
   return null;
-}
-
-async function call(c: Ctx, raw: unknown): Out<'call'> {
-  const p = ck.take(raw, { b: ck.text(MAX.msg, { lines: true }), cid: CID });
-  await limit(`call:${c.mid}`, 8, 300);
-  const f = await conf();
-  let room = '';
-  const s = await tx(async (t, ev) => {
-    await mine(t, c.mid);
-    room = await staffRoom(t, ev, c.mid);
-    if (ev.length) await t`select tt.emit(${t.json(ev.splice(0) as never)})`;
-    return speak(t, c, f, room, p.cid, 'call', p.b);
-  }, 'room');
-  ring(s, room);
-  return { room: await roomFor(c.mid, room), m: s.ok };
 }
 
 export async function staffRoom(t: Tx, ev: Ev[], mid: string): Promise<string> {
@@ -736,7 +713,7 @@ async function drop(c: Ctx, raw: unknown): Out<'drop'> {
     }
     return o;
   });
-  if (!r.away) await call(c, { b: `우리 테이블에 모르는 사람이 있어요: ${r.nick}`, cid: randomUUID() });
+  if (!r.away) await report(c, { who: p.who, why: '기타', text: '우리 테이블의 일행이 아닌 손님입니다.' });
   return { out: r.away };
 }
 
@@ -781,7 +758,6 @@ export const guest: { [M in keyof GuestApi]: (c: Ctx, p: unknown) => Out<M> } = 
   typing,
   quit,
   invite,
-  call,
   post,
   bump,
   unpost,

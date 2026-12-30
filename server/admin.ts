@@ -289,7 +289,7 @@ async function reply(c: Ctx, raw: unknown): Out<'reply'> {
   return m;
 }
 
-/** 직원의 열람 범위는 전체 채팅과 직원 호출로 제한한다. 개인 대화는 신고에 첨부된 부분만 보관한다. */
+/** 직원의 열람 범위는 전체 채팅과 매장 안내로 제한한다. 개인 대화는 신고에 첨부된 부분만 보관한다. */
 async function load(_: Ctx, raw: unknown): Out<'load'> {
   const p = ck.take(raw, { r: ck.str(5, 36), before: ck.opt(ck.id) });
   const room = p.r === 'lobby' ? null : ck.uuid(p.r);
@@ -297,20 +297,9 @@ async function load(_: Ctx, raw: unknown): Out<'load'> {
   const n = 60;
   const rows = await db()<{ data: Msg }[]>`
     select data from tt.messages where room is not distinct from ${room}::uuid and id < ${p.before ?? Number.MAX_SAFE_INTEGER}
+      and (${room}::uuid is null or kind = 'staff')
     order by id desc limit ${n + 1}`;
   return { list: rows.slice(0, n).map((r) => r.data).reverse(), more: rows.length > n };
-}
-
-async function done(_: Ctx, raw: unknown): Out<'done'> {
-  const p = ck.take(raw, { r: ck.uuid, undo: ck.opt(ck.id) });
-  await tx(async (t, ev) => {
-    const [r] = p.undo
-      ? await t`update tt.rooms r set todo = true, ask = ${p.undo} where id = ${p.r} and kind = 'staff' and ask is null and exists (
-          select 1 from tt.members m join tt.sessions s on s.id = m.sid and s.closed_at is null where m.id = r.opener) returning 1`
-      : await t`update tt.rooms set todo = false, ask = null where id = ${p.r} and kind = 'staff' and todo returning 1`;
-    if (r) await showRooms(t, ev, [p.r]);
-  }, false);
-  return null;
 }
 
 // 신고·교대
@@ -523,7 +512,6 @@ export const admin: { [M in Exclude<keyof AdminApi, 'login'>]: (c: Ctx, p: unkno
   talk,
   reply,
   load,
-  done,
   resolve,
   decide,
   conf: setConf,
