@@ -10,7 +10,7 @@ import { Icon } from '../ui/icons';
 import { Btn, confirm, Row, Sheet, Toggle } from '../ui/kit';
 import { arrange, Bubble, Scroller, type Item } from '../ui/Thread';
 import { LiveAv, LiveName, Named, pickWho } from './bits';
-import { a, awayFor, call, clear, finish, hands, isOpen, load, partyOf, run, say, talk, type Hands, type Sel } from './state';
+import { a, awayFor, call, clear, hands, isOpen, load, partyOf, run, say, talk, type Hands, type Sel } from './state';
 import { useStill } from './still';
 
 const back = () => a.set({ sel: null });
@@ -383,7 +383,7 @@ function MemberBox({ m }: { m?: AdmMember }) {
               대화 금지 풀기
             </Row>
           ) : (
-            <Row i="mute" note="전체채팅과 1:1을 막아요. 직원 호출은 돼요" onClick={() => setMode('mute')}>
+            <Row i="mute" note="전체 채팅과 손님 간 대화를 막아요" onClick={() => setMode('mute')}>
               대화 금지
             </Row>
           )}
@@ -404,9 +404,8 @@ function MemberBox({ m }: { m?: AdmMember }) {
   );
 }
 
-// 직원 호출 대화
+// 손님에게 보내는 안내
 
-const QUICK = ['네, 바로 갈게요', '잠시만 기다려 주세요', '카운터로 와 주세요'];
 const EMPTY: never[] = [];
 
 function RoomPanel({ id }: { id: string }) {
@@ -442,16 +441,11 @@ function RoomPanel({ id }: { id: string }) {
           <h2>
             <Named who={who} />
           </h2>
-          <p>{r.end ? (r.todo ? '먼저 나갔지만 일행이 앉아 있어요' : '자리를 떠난 손님') : r.todo ? '답을 기다리고 있어요' : '처리했어요'}</p>
+          <p>{r.end ? '자리를 떠난 손님' : '이 손님만 볼 수 있는 안내입니다'}</p>
         </div>
-        {r.todo && (
-          <Btn tone="ink" i="check" onClick={() => void finish(r).then((ok) => ok && back())}>
-            처리 완료
-          </Btn>
-        )}
       </Top>
       <Scroller items={items} render={render} last={last} mineLast={!!last && !last.who} older={log?.more ? () => void load(id, 'older') : undefined} />
-      <Composer keep={`a:${id}`} ph="손님에게 답하기" send={(b) => void say(id, b)} chips={QUICK} lock={r.end && <b>손님이 자리를 떠났어요</b>} />
+      <Composer keep={`a:${id}`} ph="손님에게 안내 보내기" send={(b) => void say(id, b)} lock={r.end && <b>손님이 자리를 떠났어요</b>} />
     </section>
   );
 }

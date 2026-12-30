@@ -6,17 +6,15 @@ import { Pips } from '../ui/brand';
 import { Icon } from '../ui/icons';
 import { Btn, confirm, Sheet } from '../ui/kit';
 import { Head } from './bits';
-import { a, awayFor, calls, clear, isOpen, partyOf, placeOf, undo, type Adm } from './state';
+import { a, awayFor, clear, isOpen, partyOf, undo, type Adm } from './state';
 
-type State = 'off' | 'lock' | 'on' | 'away' | 'call' | 'ask';
+type State = 'off' | 'lock' | 'on' | 'away' | 'ask';
 function stateOf(s: Adm, t: AdmTable): State {
   if (s.handovers.some((h) => h.no === t.no && isOpen(h))) return 'ask';
   if (!t.sid) return t.lock ? 'lock' : 'off';
-  if (calls(s).some((r) => placeOf(s, r) === t.no)) return 'call';
   return awayFor(s, t.no) ? 'away' : 'on';
 }
 const LEGEND: [State, string][] = [
-  ['call', '호출'],
   ['ask', '자리 확인'],
   ['away', '나간 듯'],
 ];
@@ -118,7 +116,7 @@ const hm = (ms: number) => {
   const m = Math.max(0, Math.floor(ms / 60_000));
   return `${Math.floor(m / 60)}:${two(m % 60)}`;
 };
-const SAY: Record<State, string> = { off: '비어 있음', lock: '사용 안 함', on: '이용 중', away: '나간 듯', call: '직원 호출', ask: '자리 확인' };
+const SAY: Record<State, string> = { off: '비어 있음', lock: '사용 안 함', on: '이용 중', away: '나간 듯', ask: '자리 확인' };
 
 /** 중복 터치 판정용 시각 */
 let opened = 0;
@@ -147,7 +145,7 @@ function Cell({ t, st, dim }: { t: AdmTable; st: State; dim: boolean }) {
       {t.sid ? (
         <>
           <Pips m={m} f={f} />
-          <time>{st === 'call' ? '호출' : st === 'ask' ? '확인' : st === 'away' ? '나간 듯' : hm(now() - t.at)}</time>
+          <time>{st === 'ask' ? '확인' : st === 'away' ? '나간 듯' : hm(now() - t.at)}</time>
         </>
       ) : (
         <>

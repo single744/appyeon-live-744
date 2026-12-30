@@ -271,7 +271,7 @@ function Hush() {
   const ok = useSyncExternalStore(onAudible, audible);
   return ok ? null : (
     <button type="button" className="staff-net hush">
-      <Volume2 size={16} /> 눌러서 호출 소리 켜기
+      <Volume2 size={16} /> 눌러서 알림 소리 켜기
     </button>
   );
 }

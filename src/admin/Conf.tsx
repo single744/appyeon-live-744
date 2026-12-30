@@ -185,7 +185,7 @@ export function ConfPage() {
               if (
                 await confirm({
                   title: '다른 기기를 모두 로그아웃할까요?',
-                  body: '그 기기들은 비밀번호를 넣어야 다시 호출을 받아요.',
+                  body: '그 기기들은 비밀번호를 넣어야 다시 알림을 받아요.',
                   yes: '로그아웃',
                   danger: true,
                 })
@@ -232,8 +232,8 @@ function Device() {
           setSnd(v);
           if (v) bell();
         }}
-        label="호출 소리"
-        note="직원 호출, 신고, 새 손님이 오면 울려요"
+        label="알림 소리"
+        note="신고가 접수되거나 새 손님이 오면 울려요"
       />
       {needsHome() ? (
         <Row i="bell" note="공유 버튼에서 '홈 화면에 추가'를 누르고, 새 아이콘으로 열어 로그인하면 켤 수 있어요">
@@ -241,7 +241,7 @@ function Device() {
         </Row>
       ) : (
         canPush() && (
-          <Toggle on={push} set={(v) => void flip(v).catch(oops)} label="화면을 꺼도 알림 받기" note="주머니 속 휴대폰으로도 호출과 신고를 받아요" />
+          <Toggle on={push} set={(v) => void flip(v).catch(oops)} label="화면을 꺼도 알림 받기" note="주머니 속 휴대폰으로도 자리 확인과 신고를 받아요" />
         )
       )}
     </Box>
