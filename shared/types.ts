@@ -31,7 +31,7 @@ export interface Table {
   quiet: boolean;
 }
 
-export type MsgKind = 'text' | 'cheers' | 'staff' | 'call' | 'enter' | 'info';
+export type MsgKind = 'text' | 'cheers' | 'staff' | 'enter' | 'info';
 
 export interface Msg {
   id: number;
@@ -448,7 +448,6 @@ export interface GuestApi extends GuestGameApi {
   typing: [{ r: string }, null];
   quit: [{ r: string }, null];
   invite: [{ r: string; who: string }, null];
-  call: [{ b: string; cid: string }, { room: Room; m: Msg }];
   post: [{ m: number; f: number; want: Want; title: string }, Post];
   bump: [Record<string, never>, Post];
   unpost: [Record<string, never>, null];
@@ -492,7 +491,6 @@ export interface AdminApi extends AdminGameApi {
   reply: [{ r: string; b: string; cid: string }, Msg];
   load: [{ r: string; before?: number }, { list: Msg[]; more: boolean }];
   /** undo: 처리 취소 시 복구할 첫 미응답 메시지 번호 */
-  done: [{ r: string; undo?: number }, null];
   /** ban: 신고 대상 기기의 차단 시간. 퇴장 후에도 적용. */
   resolve: [{ id: string; act: string; ban?: number }, null];
   /** cur: 조회 시점의 일행 ID. 변경 시 처리 중단. */
