@@ -672,7 +672,7 @@ export function seat(s, me, admin, method, p, now) {
     if (!x) fail('missing')
     const out = x.seen < now - 3 * minute
     if (out) leave(s, x, 'replaced', now)
-    else chat(s, me, false, '', 'call', { b: '우리 테이블에 모르는 사람이 있어요: ' + x.nick, cid: uuid() }, now)
+    else chat(s, me, false, '', 'report', { who: x.id, why: '기타', text: '우리 테이블의 일행이 아닌 손님입니다.' }, now)
     return { out }
   }
   if (method === 'table') {
