@@ -46,7 +46,7 @@ function message(m, since = 0) {
 }
 function history(s, r, me) {
   const since = r && me ? (seat(r, me.id)?.since ?? 0) : 0
-  return (r ? r.messages : s.lobby).filter((m) => m.id > since && visible(m, me)).map((m) => message(m, since))
+  return (r ? r.messages : s.lobby).filter((m) => m.id > since && visible(m, me) && (r?.k !== 'staff' || m.k === 'staff')).map((m) => message(m, since))
 }
 export function lobby(s, me, admin) {
   return history(s, null, admin ? null : me).slice(admin ? -80 : -60)
@@ -70,11 +70,7 @@ function snapshot(s, r, me, admin) {
     room.pending = (s.offers || []).filter((o) => o.r === r.id).map((o) => o.to)
   }
   if (admin) {
-    const pending = r.ask ? list.filter((m) => m.id >= r.ask && m.who && !m.del) : []
-    room.todo = Boolean(!r.end && r.todo && pending.length)
-    room.ask = pending[0]?.id ?? null
-    room.since = pending[0]?.at ?? null
-    room.asks = pending.length ? pending.slice(-50).map((m) => m.b.slice(0, 140)) : null
+    Object.assign(room, { todo: false, ask: null, since: null, asks: null })
   } else {
     const read = seat(r, me.id)?.read ?? 0
     room.unread = list.filter((m) => m.id > read && m.who?.id !== me.id && !m.del).length
@@ -83,7 +79,7 @@ function snapshot(s, r, me, admin) {
 }
 export function rooms(s, me, admin) {
   return s.rooms
-    .filter((r) => (admin ? r.k === 'staff' : seat(r, me.id)))
+    .filter((r) => (admin ? r.k === 'staff' : seat(r, me.id) && (r.k === 'dm' || r.messages.some(m => m.k === 'staff'))))
     .sort((a, b) => b.at - a.at)
     .map((r) => snapshot(s, r, admin ? null : me, admin))
 }
@@ -99,14 +95,7 @@ function append(s, r, m) {
   if (r.messages.length > 120) r.messages = r.messages.slice(-120)
   const ids = s.rooms.flatMap((x) => x.messages.map((v) => v.id))
   if (ids.length > 650) {
-    // 미처리 호출이 다른 방의 대화 때문에 사라지지 않도록 마지막 요청을 우선 보존한다.
-    const pinned = new Set()
-    for (const x of s.rooms) {
-      if (!x.todo || !x.ask || x.end) continue
-      const pending = x.messages.findLast((v) => v.id >= x.ask && v.who && !v.del)
-      if (pending) pinned.add(pending.id)
-    }
-    const keep = new Set(ids.sort((a, b) => Number(pinned.has(b)) - Number(pinned.has(a)) || b - a).slice(0, 650))
+    const keep = new Set(ids.sort((a, b) => b - a).slice(0, 650))
     for (const x of s.rooms) x.messages = x.messages.filter((v) => keep.has(v.id))
   }
 }
@@ -127,7 +116,6 @@ function leaveRoom(s, r, m, reason = 'left') {
       .filter(Boolean),
   )
   if (tables.size < (r.k === 'dm' ? 2 : 1)) r.end = reason
-  if (r.end && r.k === 'staff') r.todo = false
 }
 function connect(s, me, other, now) {
   const pair = other ? [me.id, other.id].sort().join(':') : 'staff:' + me.id
@@ -151,8 +139,6 @@ function connect(s, me, other, now) {
       end: null,
       who: [],
       messages: [],
-      todo: false,
-      ask: null,
       initial: 0,
     }
     joinRoom(r, me, 0)
@@ -171,37 +157,32 @@ function filtered(s, b, global) {
 function send(s, me, admin, name, method, p, now) {
   const { cid } = p
   if (typeof cid !== 'string' || cid.length < 8 || cid.length > 40) fail()
-  const k = admin ? 'staff' : method === 'call' ? 'call' : (p.k ?? 'text')
-  if (!admin && method !== 'call' && !['text', 'cheers'].includes(k)) fail()
+  const k = admin ? 'staff' : (p.k ?? 'text')
+  if (!admin && !['text', 'cheers'].includes(k)) fail()
   const body = text(p.b, MAX.msg, true, k === 'cheers')
   const r =
     method === 'dm'
       ? connect(s, me, active(s, p.to), now)
-      : method === 'call'
-        ? connect(s, me, null, now)
-        : method === 'say' && (admin || p.r === 'lobby')
-          ? null
-          : getRoom(s, p.r, me, admin)
-  const result = (m) =>
-    method === 'dm' || method === 'call' ? { room: snapshot(s, r, me, false), m: message(m) } : message(m)
+      : method === 'say' && (admin || p.r === 'lobby')
+        ? null
+        : getRoom(s, p.r, me, admin)
+  if (!admin && r?.k === 'staff') fail('ended')
+  const result = (m) => method === 'dm' ? { room: snapshot(s, r, me, false), m: message(m) } : message(m)
   const old = history(s, r, me).find((m) => m.cid === cid && (admin ? m.staff === name : m.who?.id === me.id))
   if (old) return result(old)
   if (r?.end) fail('ended')
   if (!admin) {
     if (!r && s.conf.freeze) fail('frozen')
-    if (r?.k !== 'staff') {
-      if (me.mute > now) fail('muted', me.mute)
-      if (s.conf.recheck > 0 && me.ok < now - s.conf.recheck * 3600000) fail('rescan')
-    }
+    if (me.mute > now) fail('muted', me.mute)
+    if (s.conf.recheck > 0 && me.ok < now - s.conf.recheck * 3600000) fail('rescan')
     if (!r && s.conf.slow && me.lobbyAt != null) {
       const wait = Math.ceil((me.lobbyAt + s.conf.slow * 1000 - now) / 1000)
       if (wait > 0) fail('slow', wait)
     }
     if (r && !r.open && r.from === me.id && r.initial >= s.conf.first) fail('wait')
-    if (method === 'call') limit(me, now, 'call', 8, 300000)
-    else limit(me, now, 'say', 8, 5300)
+    limit(me, now, 'say', 8, 5300)
   }
-  const b = k === 'cheers' ? '' : admin || k === 'call' ? body : filtered(s, body, !r)
+  const b = k === 'cheers' ? '' : admin ? body : filtered(s, body, !r)
   const msg = { id: ++s.next, at: now, who: admin ? null : who(me), k, cid, b }
   if (admin) msg.staff = name
   if (method === 'say' && !admin && p.re != null) {
@@ -222,10 +203,6 @@ function send(s, me, admin, name, method, p, now) {
       if (!r.open && me.id === r.from) r.initial++
       else r.open = true
     }
-    if (r.k === 'staff') {
-      r.todo = !admin
-      r.ask = admin ? null : (r.ask ?? msg.id)
-    }
   } else if (!admin) me.lobbyAt = now
   return result(msg)
 }
@@ -239,10 +216,6 @@ function remove(s, me, admin, id) {
   m.del = admin ? 'staff' : 'self'
   delete m.re
   for (const q of list) if (q.re?.id === id) q.re.b = '삭제된 메시지'
-  if (r?.k === 'staff' && r.todo) {
-    r.ask = list.find((x) => x.id >= r.ask && x.who && !x.del)?.id ?? null
-    r.todo = !!r.ask
-  }
   return null
 }
 function board(s, me, method, p, now) {
@@ -443,7 +416,7 @@ export function chat(s, me, admin, name, method, p = {}, now = Date.now()) {
     const n = admin ? 60 : 40
     return { list: all.slice(-n), more: all.length > n }
   }
-  if (method === 'say' || (admin ? method === 'reply' : method === 'dm' || method === 'call')) {
+  if (method === 'say' || (admin ? method === 'reply' : method === 'dm')) {
     return send(s, me, admin, name, method, p, now)
   }
   if (method === 'unpost') {
@@ -458,20 +431,6 @@ export function chat(s, me, admin, name, method, p = {}, now = Date.now()) {
         return resolve(s, p, name, now)
       case 'talk':
         return snapshot(s, connect(s, active(s, p.who), null, now), null, true)
-      case 'done': {
-        const r = getRoom(s, p.r, null, true)
-        if (p.undo != null) {
-          const ask = number(p.undo)
-          if (!r.ask && !r.end && r.messages.some((m) => m.id === ask && m.who && !m.del)) {
-            r.ask = ask
-            r.todo = true
-          }
-        } else {
-          r.todo = false
-          r.ask = null
-        }
-        return null
-      }
       default:
         fail()
     }

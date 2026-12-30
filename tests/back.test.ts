@@ -295,7 +295,7 @@ describe('일행 관리', () => {
     const gone = await sit(25, '아까그사람', { device: d });
     const me = await sit(25, '나');
     expect(await me.call('drop', { who: gone.me.id })).toEqual({ out: false });
-    await boss.until('msg', (e) => e.m.k === 'call' && e.m.b.includes('아까그사람'));
+    await boss.until('a.report', (e) => e.target?.id === gone.me.id && e.text.includes('일행'));
     expect(gone.bye).toBeNull();
     await dark(gone, 5);
     expect(await me.call('drop', { who: gone.me.id })).toEqual({ out: true });

@@ -257,8 +257,8 @@ function manage(s, t, m, p, now, site) {
 }
 const admSeats = 'clear undo seat kick mute nophoto rename lock decide'.split(' ')
 const guestSeats = 'peek join unjoin rescan move answer drop leave profile table'.split(' ')
-const admChat = 'say hide unpost talk reply load done resolve'.split(' ')
-const guestChat = 'say unsay dm load read typing quit invite respondInvite call post bump unpost block report'.split(
+const admChat = 'say hide unpost talk reply load resolve'.split(' ')
+const guestChat = 'say unsay dm load read typing quit invite respondInvite post bump unpost block report'.split(
   ' ',
 )
 export const reads = ['qr', 'load', 'stats', 'logs', 'bans', 'peek']
@@ -308,12 +308,11 @@ export function run(s, { k, t, m, p }, now, site) {
       }
     }
     if (m === 'post') d.posts++
-    if (s.next > before && ['say', 'dm', 'call'].includes(m)) {
+    if (s.next > before && ['say', 'dm'].includes(m)) {
       const k = out.m || out
       d.hours[(new Date(now).getUTCHours() + 9) % 24]++
       if (k.k === 'cheers') d.cheers++
-      if (m === 'call') d.calls++
-      else if (p.r === 'lobby') d.lobby++
+      if (p.r === 'lobby') d.lobby++
       else {
         d.dmMsgs++
         if (s.rooms.length > nRooms) d.dms++

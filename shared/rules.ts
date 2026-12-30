@@ -98,4 +98,3 @@ export function makeTitle(m: number, f: number, want: Want): string {
 }
 
 export const WHY = ['욕설·비방', '성적인 말', '불쾌한 사진', '도배·광고', '손님이 아닌 것 같음', '기타'] as const;
-export const CALLS = ['물 주세요', '주문할게요', '계산할게요', '테이블 치워 주세요', '불편한 일이 있어요'] as const;

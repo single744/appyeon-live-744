@@ -91,7 +91,7 @@ create table if not exists tt.rooms (
   born timestamptz not null default now(),
   ended text
 );
--- 직원 호출에서 아직 답하지 않은 첫 글. 처리하면 비운다. 자리가 비워지면 todo만 끄고 남겨서 되돌릴 때 되살린다
+-- 기존 데이터베이스와의 호환을 위해 유지하는 필드
 alter table tt.rooms add column if not exists ask bigint;
 
 create table if not exists tt.seats (
@@ -332,13 +332,8 @@ $$;
 create or replace function tt.room_of(p uuid, p_since bigint default 0) returns jsonb
 language sql stable as $$
   select jsonb_build_object('id', r.id, 'k', r.kind, 'at', tt.ms(r.at), 'from', r.opener, 'open', r.open,
-    'end', r.ended, 'todo', r.todo, 'ask', r.ask,
-    'since', (select tt.ms(x.at) from tt.messages x where x.id = r.ask),
-    'asks', case when r.ask is not null then (
-      select jsonb_agg(q.b order by q.id) from (
-        select x.id, left(x.data ->> 'b', 140) as b from tt.messages x
-        where x.room = r.id and x.id >= r.ask and x.mid is not null and not x.del order by x.id desc limit 50) q) end,
-    'last', (select x.data from tt.messages x where x.room = r.id and x.id > p_since and x.kind <> 'info' order by x.id desc limit 1),
+    'end', r.ended, 'todo', false, 'ask', null, 'since', null, 'asks', null,
+    'last', (select x.data from tt.messages x where x.room = r.id and x.id > p_since and x.kind <> 'info' and (r.kind <> 'staff' or x.kind = 'staff') order by x.id desc limit 1),
     'who', coalesce((
       select jsonb_agg(tt.who(m, s.no) || jsonb_build_object('read', x.read, 'out', x.out_at is not null) order by x.at, m.id)
       from tt.seats x join tt.members m on m.id = x.mid join tt.sessions s on s.id = m.sid
@@ -367,12 +362,11 @@ begin
   if p_room is null then
     if p_freeze then return '{"err":"frozen"}'; end if;
   else
-    select x.* into r from tt.rooms x where x.id = p_room for update;
+    select x.* into r from tt.rooms x where x.id = p_room and x.kind = 'dm' for update;
     if not found then return '{"err":"ended"}'; end if;
   end if;
 
-  -- 직원과의 대화는 금지 중이거나 QR 확인이 늦었어도 막지 않는다
-  if me.mute_at > now() and (p_room is null or r.kind = 'dm') then
+  if me.mute_at > now() then
     return jsonb_build_object('err', 'muted', 'at', tt.ms(me.mute_at));
   end if;
   if p_recheck > 0 and me.ok_at < now() - make_interval(hours => p_recheck)
@@ -402,7 +396,6 @@ begin
     select array_agg('m:' || x.mid), array_agg(x.mid) filter (where x.mid <> p_mid)
       into dest, peers
       from tt.seats x where x.room = p_room and x.out_at is null;
-    if r.kind = 'staff' then dest := dest || array['adm']; end if;
   end if;
 
   if p_re is not null then
@@ -427,8 +420,7 @@ begin
   end;
 
   if p_room is not null then
-    update tt.rooms set at = now(), open = r.open, todo = (r.kind = 'staff'),
-      ask = case when r.kind = 'staff' then coalesce(ask, s) end where id = p_room;
+    update tt.rooms set at = now(), open = r.open where id = p_room;
     update tt.seats set read = s where room = p_room and mid = p_mid;
   end if;
 

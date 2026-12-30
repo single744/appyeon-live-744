@@ -6,7 +6,7 @@ import { Btn, oops } from '../ui/kit';
 import { StaffFace } from '../ui/Thread';
 import { Title } from './Shell';
 import { Faces } from './RoomView';
-import { call, callStaff, g, openRoom, others, titleOf, type RoomS } from './state';
+import { call, g, openRoom, others, titleOf, type RoomS } from './state';
 
 const line = (r: Room, me: string) => {
   if (r.liar?.phase === 'waiting') return '라이어 게임 · 참가자 모집 중';
@@ -32,18 +32,18 @@ export function Mine() {
       <Title t="내 대화" />
       <div className="page talks">
         {offers.map(o=><Invitation key={o.id} offer={o}/>)}
-        <button type="button" className="talk staff" onClick={callStaff}>
+        {staff?.last?.k === 'staff' && <button type="button" className="talk staff" onClick={() => openRoom(staff.id)}>
           <StaffFace size={52} />
           <span>
-            <b>직원 호출</b>
-            <small>{staff?.last ? line(staff, me) : '주문이나 요청 사항을 카운터에 알려 주세요.'}</small>
+            <b>매장 안내</b>
+            <small>{line(staff, me)}</small>
           </span>
-          {staff && <End r={staff} />}
-        </button>
+          <End r={staff} />
+        </button>}
         {rooms.map((r) => (
           <Talk key={r.id} r={r} />
         ))}
-        {!rooms.length && !offers.length && (
+        {!rooms.length && !offers.length && staff?.last?.k !== 'staff' && (
           <div className="blank">
             <img src="/art/hello.webp" width={134} alt="" />
             <p>아직 대화가 없어요</p>

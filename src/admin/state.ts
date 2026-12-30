@@ -116,7 +116,7 @@ export async function askOut() {
   if (
     await confirm({
       title: '로그아웃할까요?',
-      body: '이 기기로는 호출이 오지 않아요. 다시 들어오려면 비밀번호가 필요해요.',
+      body: '이 기기로는 알림이 오지 않아요. 다시 들어오려면 비밀번호가 필요해요.',
       yes: '로그아웃',
       danger: true,
     })
@@ -150,8 +150,7 @@ function snap(s: AdmSnap) {
   // 접속 중단 중 접수한 요청 알림
   const missed =
     old.phase === 'in' &&
-    (s.rooms.some((r) => r.todo && !old.rooms[r.id]?.todo) ||
-      s.reports.some((r) => !r.done && !old.reports.some((x) => x.id === r.id)) ||
+    (s.reports.some((r) => !r.done && !old.reports.some((x) => x.id === r.id)) ||
       s.handovers.some((h) => h.state === 'staff' && !old.handovers.some((x) => x.id === h.id && x.state === 'staff')));
   a.set((p) => ({
     phase: 'in',
@@ -165,7 +164,7 @@ function snap(s: AdmSnap) {
     game: s.games?.find((g) => g.scope === 'lobby') ?? null,
     popup: s.popup ?? null,
     rooms: Object.fromEntries(s.rooms.map((r) => [r.id, r])),
-    // 갱신 전까지 기존 호출 내용 유지
+    // 갱신 전까지 기존 안내 내용 유지
     logs: { ...p.logs, lobby: { list: s.lobby, more: s.lobby.length >= 80 } },
     reports: s.reports,
     handovers: s.handovers,
@@ -209,11 +208,8 @@ const on: { [K in EventKind]?: (d: EventMap[K]) => void } = {
     a.set((s) => {
       const room = s.rooms[r];
       if (!room) return {};
-      // 최초 미응답 메시지 이후 요청 누적
-      const ask = m.who ? { todo: true, ask: room.ask ?? m.id, since: room.since ?? m.at, asks: [...(room.asks ?? []), m.b] } : {};
-      return { rooms: { ...s.rooms, [r]: { ...room, last: m, at: m.at, ...ask } } };
+      return { rooms: { ...s.rooms, [r]: { ...room, last: m, at: m.at } } };
     });
-    if (m.who) bell();
   },
   del: ({ r, id, by }) =>
     a.set((s) => {
@@ -280,7 +276,7 @@ function add(r: string, m: Msg) {
 }
 
 let local = 0;
-/** 채팅 및 직원 호출 답장 선반영 */
+/** 전체 채팅 및 매장 안내 선반영 */
 export async function say(r: string, b: string) {
   const m: Msg = { id: -++local, k: 'staff', who: null, staff: a.get().staff, b, at: now(), cid: cid() };
   add(r, m);
@@ -391,23 +387,6 @@ export async function undo(list: Undo[]) {
   }
 }
 
-/** 계산 요청은 퇴장 여부도 확인 */
-export async function finish(r: AdmRoom): Promise<boolean> {
-  const s = a.get();
-  const t = s.tables.find((x) => x.no === placeOf(s, r));
-  if (t?.sid && r.asks?.some((b) => /계산/.test(b))) {
-    const ok = await confirm({
-      title: `${t.no}번 자리도 비울까요?`,
-      body: '계산이 끝났으면 비워 주세요. 이 테이블 손님은 채팅에서 바로 퇴장돼요.',
-      yes: '자리 비우기',
-      no: '아직 있어요',
-    });
-    if (ok === null) return false;
-    if (ok) return clear([{ no: t.no, sid: t.sid }]);
-  }
-  return run(call('done', { r: r.id }), '처리했어요');
-}
-
 /** 동일 팀 QR 요청 병합 */
 export interface Hands extends Handover {
   k: string;
@@ -426,12 +405,8 @@ export function hands(list: Handover[]): Hands[] {
 export const waiting = (s: Adm) => hands(s.handovers.filter(isOpen));
 
 export const partyOf = (s: Adm, no: number) => Object.values(s.members).filter((m) => m.t === no);
-/** 호출자의 현재 또는 마지막 좌석 */
-export const placeOf = (s: Adm, r: AdmRoom) => (r.from ? s.members[r.from]?.t : undefined) ?? r.who[0]?.t;
-// 호출자 퇴장 후에도 일행이 남아 있으면 요청 유지
-export const calls = (s: Adm) => Object.values(s.rooms).filter((r) => r.todo);
 export const openReports = (s: Adm) => s.reports.filter((r) => !r.done);
-export const todoCount = (s: Adm) => calls(s).length + openReports(s).length + waiting(s).length;
+export const todoCount = (s: Adm) => openReports(s).length + waiting(s).length;
 
 /** 미접속 기준을 넘긴 테이블 */
 export function awayFor(s: Adm, no: number): number {

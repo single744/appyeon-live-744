@@ -144,14 +144,6 @@ export async function showRooms(t: Tx, ev: Ev[], rid: string[]) {
   for (const r of calls) ev.push({ to: ['adm'], k: 'a.room', d: r.d });
 }
 
-/** 호출은 테이블 단위로 유지하며 테이블 종료·복원 상태를 따른다. */
-async function ringAt(t: Tx, ev: Ev[], sid: string, on: boolean) {
-  const rows = await t<{ id: string }[]>`
-    update tt.rooms r set todo = ${on} from tt.members m
-    where r.kind = 'staff' and r.ask is not null and r.todo <> ${on} and m.id = r.opener and m.sid = ${sid} returning r.id`;
-  await showRooms(t, ev, rows.map((r) => r.id));
-}
-
 export async function closeSession(t: Tx, ev: Ev[], sid: string, why: ByeWhy, by: string, undo?: number) {
   const [s] = await t<{ no: number }[]>`
     update tt.sessions set closed_at = now(), closed_why = ${why}, closed_by = ${by}
@@ -170,7 +162,6 @@ export async function closeSession(t: Tx, ev: Ev[], sid: string, why: ByeWhy, by
     await endSeats(t, ev, ids, 'gone');
     // 영업 마감은 중간 상태가 기록되지 않도록 wipe로 일괄 삭제
     if (why !== 'day') await refreshGames(t, ev, ids);
-    await ringAt(t, ev, sid, false);
     ev.push(...goneEv(ids));
     for (const id of ids) ev.push({ to: [`m:${id}`], k: 'bye', d: { why, undo, receipt: rc.get(id) } satisfies Bye });
   }
@@ -225,7 +216,6 @@ export async function reopen(t: Tx, ev: Ev[], sid: string, late = false) {
       ) >= case when r.kind = 'staff' then 1 else 2 end`;
     await showRooms(t, ev, rid);
   }
-  await ringAt(t, ev, sid, true);
   // 대기 중인 일행의 복귀를 승인하되 강제 퇴장자는 직원 확인 유지
   await settle(t, ev, sid, 'back', 'clear', { kick: false });
   const kicked = await t<{ d: unknown }[]>`
@@ -304,11 +294,6 @@ export async function moveAll(t: Tx, ev: Ev[], from: string, to: number) {
     await regroup(t, ids, b.id);
     await t`update tt.sessions set closed_at = now(), closed_why = 'merged' where id = ${from}`;
   } else await t`update tt.sessions set no = ${to} where id = ${from}`;
-  // 퇴장자가 남긴 호출도 함께 이동해 다음 일행의 호출과 분리
-  const rang = await t<{ id: string }[]>`
-    update tt.members m set sid = ${b?.id ?? from} from tt.rooms r
-    where r.opener = m.id and r.kind = 'staff' and r.todo and m.sid = ${from} and m.left_at is not null returning r.id`;
-  await showRooms(t, ev, rang.map((r) => r.id));
   // 기존 자리의 대기 요청 승인
   await settle(t, ev, from, 'new', 'clear');
   await vacate(t, ev, a.no, from);

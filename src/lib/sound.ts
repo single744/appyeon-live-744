@@ -109,7 +109,7 @@ export function clink() {
   });
 }
 
-/** 직원 호출음 3회 재생 */
+/** 직원 알림음 3회 재생 */
 export function bell() {
   if (busy('bell', 700)) return;
   buzz([60, 60, 60]);

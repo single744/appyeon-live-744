@@ -151,7 +151,6 @@ export function Stats() {
               ['1:1 메시지', d.dmMsgs],
               ['짠', d.cheers],
               ['모집글', d.posts],
-              ['직원 호출', d.calls],
             ] as const
           ).map(([k, v]) => (
             <div key={k}>
@@ -202,14 +201,13 @@ export function Stats() {
                   <th>1:1 메시지</th>
                   <th>짠</th>
                   <th>모집글</th>
-                  <th>호출</th>
                 </tr>
               </thead>
               <tbody>
                 {all.map((x) => (
                   <tr key={x.day}>
                     <th>{dayOf(x.day).long}</th>
-                    {[x.parties, x.guests, x.men, x.women, x.lobby, x.dms, x.dmMsgs, x.cheers, x.posts, x.calls].map((v, i) => (
+                    {[x.parties, x.guests, x.men, x.women, x.lobby, x.dms, x.dmMsgs, x.cheers, x.posts].map((v, i) => (
                       <td key={i}>{n0(v)}</td>
                     ))}
                   </tr>
@@ -227,8 +225,8 @@ export function Stats() {
 }
 
 function csv(all: DayStats[]) {
-  const head = ['날짜', '팀', '손님', '남', '여', '전체채팅', '1:1 채팅방', '1:1 메시지', '짠', '모집글', '직원 호출'];
-  const rows = all.map((x) => [x.day, x.parties, x.guests, x.men, x.women, x.lobby, x.dms, x.dmMsgs, x.cheers, x.posts, x.calls]);
+  const head = ['날짜', '팀', '손님', '남', '여', '전체채팅', '1:1 채팅방', '1:1 메시지', '짠', '모집글'];
+  const rows = all.map((x) => [x.day, x.parties, x.guests, x.men, x.women, x.lobby, x.dms, x.dmMsgs, x.cheers, x.posts]);
   // Excel 한글 호환용 UTF-8 BOM
   download('테이블톡_통계.csv', `\ufeff${[head, ...rows].map((r) => r.join(',')).join('\r\n')}`, 'text/csv');
 }

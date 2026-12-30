@@ -50,17 +50,14 @@ describe('직원 권한', () => {
     [a, b, boss].forEach((x) => x.close());
   });
 
-  it('직원 호출 응답과 개인 대화방 접근 제한', async () => {
+  it('매장 안내는 읽기 전용이고 개인 대화방은 접근 불가', async () => {
     const boss = await staff();
     const a = await sit(2, '호출');
     const b = await sit(3, '비밀');
-    const { room } = await a.call('call', { b: '물 주세요', cid: cid() });
-    const r = await boss.until('a.room', (x) => x.id === room.id);
-    expect(r.k).toBe('staff');
-    await boss.until('msg', (e) => e.r === room.id && e.m.k === 'call');
-    await boss.call('reply', { r: room.id, b: '바로 갈게요', cid: cid() });
-    await a.until('msg', (e) => e.m.b === '바로 갈게요' && e.m.staff === '카운터');
-    await boss.until('a.room', (x) => x.id === room.id && !x.todo);
+    const room = await boss.call('talk', { who: a.me.id });
+    await boss.call('reply', { r: room.id, b: '안내입니다', cid: cid() });
+    await a.until('msg', (e) => e.m.b === '안내입니다' && e.m.staff === '카운터');
+    expect(await code(a.call('say', { r: room.id, cid: cid(), b: '답장' }))).toBe('ended');
     const d = await a.call('dm', { to: b.me.id, cid: cid(), b: '우리만의 얘기' });
     await sleep(150);
     expect(boss.of('msg').some((e) => e.m.b === '우리만의 얘기')).toBe(false);
@@ -69,50 +66,10 @@ describe('직원 권한', () => {
     [a, b, boss].forEach((x) => x.close());
   });
 
-  it('미처리 호출 유지', async () => {
-    const boss = await staff();
-    const a = await sit(15, '부탁');
-    const mate = await sit(15, '일행');
-    const now = (id: string) => boss.of('a.room').filter((r) => r.id === id).at(-1)!;
-    const { room } = await a.call('call', { b: '물 주세요', cid: cid() });
-    await a.call('say', { r: room.id, cid: cid(), b: '앞접시도요' });
-    // 재연결 시 미처리 요청의 전체 내역 복원
-    const fresh = (await staff('홀')).snap.rooms.find((r) => r.id === room.id)!;
-    expect(fresh).toMatchObject({ todo: true, asks: ['물 주세요', '앞접시도요'] });
-
-    // 먼저 나가도 일행이 앉아 있으면 그대로 남는다
-    await a.call('leave', {});
-    await boss.until('a.room', (r) => r.id === room.id && !!r.end);
-    expect(now(room.id).todo).toBe(true);
-    // 자리를 비우면 내려가고, 되돌리면 다시 올라온다
-    boss.forget();
-    await boss.call('clear', { no: 15, sid: a.me.sid });
-    await boss.until('a.room', (r) => r.id === room.id && !r.todo);
-    await boss.call('undo', { sid: a.me.sid });
-    await boss.until('a.room', (r) => r.id === room.id && r.todo);
-
-    // 처리했다가 되돌리기
-    const { ask } = now(room.id);
-    await boss.call('done', { r: room.id });
-    await boss.until('a.room', (r) => r.id === room.id && !r.todo && r.ask === null);
-    boss.forget();
-    await boss.call('done', { r: room.id, undo: ask! });
-    expect((await boss.until('a.room', (r) => r.id === room.id && r.todo)).asks).toEqual(['물 주세요', '앞접시도요']);
-
-    // 원문 전체 삭제 시 호출 해제
-    const c = await mate.call('call', { b: '계산할게요', cid: cid() });
-    const two = await mate.call('say', { r: c.room.id, cid: cid(), b: '카드로요' });
-    await mate.call('unsay', { id: c.m.id });
-    await boss.until('a.room', (r) => r.id === c.room.id && r.todo && r.asks?.join() === '카드로요');
-    await mate.call('unsay', { id: two.id });
-    await boss.until('a.room', (r) => r.id === c.room.id && !r.todo && r.ask === null);
-    [a, mate, boss].forEach((x) => x.close());
-  });
-
   it('직원 메시지와 답장의 중복 전송 방지', async () => {
     const boss = await staff();
     const a = await sit(2, '재전송');
-    const { room } = await a.call('call', { b: '물 주세요', cid: cid() });
+    const room = await boss.call('talk', { who: a.me.id });
     const notice = { b: '10분 뒤 라스트오더예요', cid: cid() };
     const reply = { r: room.id, b: '네, 갈게요', cid: cid() };
     await boss.call('say', notice);
