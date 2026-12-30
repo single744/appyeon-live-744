@@ -2,7 +2,7 @@ import { LiarBanner } from './Liar';
 import { GamesBanner, openGames } from './Games';
 import { GameArt } from '../ui/GameArt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CALLS, MAX } from '../../shared/rules';
+import { MAX } from '../../shared/rules';
 import type { Room, Who } from '../../shared/types';
 import { useLayer } from '../lib/nav';
 import { canPush, needsHome } from '../lib/push';
@@ -47,7 +47,7 @@ export function RoomView() {
   const [out, setOut] = useState(false);
   const born = useRef(now()).current;
   const sheet = useRef<HTMLElement>(null);
-  const staff = room ? room.k === 'staff' : draft === 'staff';
+  const staff = room?.k === 'staff';
   const to = g((s) => (draft?.startsWith('to:') ? s.members[draft.slice(3)] : undefined));
 
   const back = () => {
@@ -94,7 +94,7 @@ export function RoomView() {
           Av={LiveAv}
           Name={LiveName}
           who={openWho}
-          hold={hold}
+          hold={staff ? undefined : hold}
           jump={jump}
           redo={redo}
           drop={drop}
@@ -116,7 +116,7 @@ export function RoomView() {
     <section
       ref={sheet}
       className={`room ${staff ? 'staff' : ''} ${out ? 'out' : ''}`}
-      aria-label={staff ? '직원 호출' : room ? titleOf(g.get(), room) : '새 대화'}
+      aria-label={staff ? '매장 안내' : room ? titleOf(g.get(), room) : '새 대화'}
       tabIndex={-1}
     >
       <header>
@@ -127,8 +127,8 @@ export function RoomView() {
           <>
             <StaffFace size={40} />
             <div className="ttl">
-              <h1>직원 호출</h1>
-              <p>카운터에 요청을 남겨 주세요.</p>
+              <h1>매장 안내</h1>
+              <p>직원이 보낸 안내를 확인할 수 있어요.</p>
             </div>
           </>
         ) : room ? (
@@ -178,7 +178,7 @@ export function RoomView() {
         }
         tail={room && <Typing r={room.id} />}
       />
-      <Foot room={room} staff={staff} id={id} empty={ready && !list.length} reply={reply} gone={!room && !staff && !to} />
+      {!staff && <Foot room={room} id={id} empty={ready && !list.length} reply={reply} gone={!room && !to} />}
       {menu && room && <Menu room={room} close={() => setMenu(false)} />}
     </section>
   );
@@ -328,14 +328,12 @@ async function quit(room: Room) {
 
 function Foot({
   room,
-  staff,
   id,
   empty,
   reply,
   gone,
 }: {
   room?: Room;
-  staff: boolean;
   id: string;
   empty: boolean;
   reply: ReturnType<typeof ui.get>['reply'][string];
@@ -354,23 +352,22 @@ function Foot({
   return (
     <Composer
       keep={id}
-      ph={staff ? '직원에게 보내기' : '메시지'}
+      ph="메시지"
       send={(b) => {
         say(id, b, { re: reply });
         if (reply) ui.set((s) => ({ reply: { ...s.reply, [id]: undefined } }));
       }}
-      cheers={staff ? undefined : () => say(id, '', { k: 'cheers' })}
-      typing={room && !staff ? () => hint('typing', { r: room.id }) : undefined}
+      cheers={() => say(id, '', { k: 'cheers' })}
+      typing={room ? () => hint('typing', { r: room.id }) : undefined}
       reply={reply}
       unreply={() => ui.set((s) => ({ reply: { ...s.reply, [id]: undefined } }))}
-      chips={staff ? CALLS : empty ? ICE : undefined}
-      menu={staff && (empty ? '필요한 걸 눌러 주세요. 직원만 볼 수 있어요' : ' ')}
+      chips={empty ? ICE : undefined}
       lock={
         gone ? (
           <b>방금 자리를 떠난 손님이에요</b>
         ) : end ? (
           <b>{end === 'gone' ? '상대 테이블이 자리를 떠났어요' : '상대가 대화를 나갔어요'}</b>
-        ) : staff ? null : (
+        ) : (
           (lock ??
           (full ? (
             <>

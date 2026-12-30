@@ -228,7 +228,7 @@ function unsent(id: string): Guest['outbox'] {
   first = false;
   tab.set('unsent', null);
   if (old?.id !== id) return g.get().outbox;
-  return Object.fromEntries(Object.entries(old.outbox).map(([r, box]) => [r, box.map((m) => ({ ...m, id: -++local, state: 'net' as const }))]));
+  return Object.fromEntries(Object.entries(old.outbox).filter(([r]) => r !== 'staff').map(([r, box]) => [r, box.map((m) => ({ ...m, id: -++local, state: 'net' as const }))]));
 }
 
 function snap(s: Snap) {
@@ -498,9 +498,6 @@ function deliver(r: string, m: Local): Promise<void> {
       if (r.startsWith('to:')) {
         const out = await call('dm', { to: r.slice(3), ...args });
         opened(r, out.room, out.m);
-      } else if (r === 'staff') {
-        const out = await call('call', { b: m.b, cid: m.cid! });
-        opened(r, out.room, out.m);
       } else add(r, await call('say', { r, ...args, re: m.re?.id }));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'net';
@@ -585,12 +582,6 @@ export function chatWith(who: string) {
   else g.set((s) => ({ draft: `to:${who}`, room: null, view: s.view + 1 }));
 }
 
-export function callStaff() {
-  const had = Object.values(g.get().rooms).find((r) => r.k === 'staff');
-  if (had) openRoom(had.id);
-  else g.set((s) => ({ draft: 'staff', room: null, view: s.view + 1 }));
-}
-
 export const shut = () => g.set({ room: null, draft: null });
 
 export function seenLobby(id: number) {
@@ -630,7 +621,7 @@ export const myPost = (s: Guest) => s.posts.find((p) => p.t === s.me.t);
 
 /** 대화 상대를 한 줄로 */
 export function titleOf(s: Guest, r: Room): string {
-  if (r.k === 'staff') return '직원 호출';
+  if (r.k === 'staff') return '매장 안내';
   const list = others(s, r);
   // 상대 테이블 우선 정렬
   const them = list.filter((w) => w.t !== s.me.t);
