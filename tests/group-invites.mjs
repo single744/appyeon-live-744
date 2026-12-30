@@ -49,6 +49,7 @@ function setup() {
       const t = crypto.randomUUID()
       s.admins.push({ token: t, name: '카운터', until: now + 60000 })
       return {
+        request: (m,p) => run(s, { k:'admin', t, m, p }, now),
         snap: () => sync(s, 'admin', t, now).snap,
         play: (p) => run(s, { k: 'admin', t, m: 'gameLiar', p }, now),
       }
@@ -138,7 +139,7 @@ for (const [mode, topic, reveal] of [
     const opts = { r, op: 'create', mode, topic, reveal }
     assert.throws(() => call(1, 'gameLiar', opts))
     assert.throws(() => call(1, 'gameLiar', { ...opts, r: 'lobby' }))
-    const service = send(1, 'call', { b: '안녕하세요' }).room.id
+    const service = staff.request('talk', { who:id(1) }).id
     assert.throws(() => call(1, 'gameLiar', { ...opts, r: service }))
     invite(3)
     accept(3)
@@ -258,4 +259,37 @@ test('8인 대화방의 익명 투표와 라이어 도주', () => {
   assert.equal(view(8).result, 'escape')
   assert.equal(Math.max(...view(1).totals), 7)
   assert.equal(view(1).votes, undefined)
+})
+
+test('직원 호출 차단, 매장 안내 읽기 전용 및 신고 유지', () => {
+  const { id, call, snap, send, admin } = setup()
+  const { request, snap: desk } = admin()
+  assert.throws(() => send(1, 'call', { b: '기존 화면 요청' }))
+  assert.equal(desk().rooms.length, 0)
+  assert.throws(() => send(1, 'say', { r: 'lobby', k: 'call', b: '요청' }))
+  const r = request('talk', { who: id(1) }).id
+  assert.equal(snap(1).rooms.some(room => room.id === r), false)
+  request('reply', { r, cid: crypto.randomUUID(), b: '안내입니다' })
+  assert.equal(snap(1).rooms.find(room => room.id === r).last.b, '안내입니다')
+  assert.equal(snap(2).rooms.some(room => room.id === r), false)
+  assert.throws(() => send(1, 'say', { r, b: '답장' }), /ended/)
+  assert.throws(() => send(1, 'say', { r, k:'cheers', b:'' }), /ended/)
+  assert.equal(desk().rooms[0].todo, false)
+  call(1, 'report', { who:id(2), why:'기타', text:'확인 부탁드립니다' })
+  assert.equal(desk().reports.length, 1)
+  request('say', { b: '전체 공지', cid: crypto.randomUUID() })
+  assert.equal(snap(2).lobby.at(-1).b, '전체 공지')
+})
+
+test('같은 테이블의 모르는 사용자는 신고로 접수하고 QR 유지', () => {
+  const now = Date.now()
+  const s = initial(now)
+  const qr = s.tables.map(t => t.code)
+  const sit = (nick,mode) => run(s, { k:'guest', m:'join', p:{ code:qr[0], device:crypto.randomUUID(), nick, g:'f', face:0, mode } }, now)
+  const first = sit('매화', 'new')
+  const mate = sit('달빛', 'with')
+  assert.equal(run(s, {k:'guest',t:first.token,m:'drop',p:{who:mate.me.id}}, now).out, false)
+  assert.equal(s.reports[0].target.id, mate.me.id)
+  assert.equal(s.rooms.length, 0)
+  assert.deepEqual(s.tables.map(t=>t.code), qr)
 })

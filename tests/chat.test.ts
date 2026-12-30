@@ -217,7 +217,7 @@ describe('개인 채팅', () => {
     pairs.forEach(({ a, b }) => [a, b].forEach((x) => x.close()));
   });
 
-  it('퇴장과 개인 대화·직원 호출이 겹칠 때 빈 대화방 방지', async () => {
+  it('퇴장과 개인 대화·매장 안내이 겹칠 때 빈 대화방 방지', async () => {
     const boss = await staff();
     const b = await sit(33, '거는쪽');
     for (let i = 0; i < 12; i++) {
@@ -225,7 +225,7 @@ describe('개인 채팅', () => {
       await Promise.all([
         boss.call('clear', { no: 32, sid: a.me.sid }),
         sleep(i % 6).then(() => code(b.call('dm', { to: a.me.id, cid: cid(), b: '안녕하세요' }))),
-        sleep(i % 5).then(() => code(a.call('call', { b: '물 주세요', cid: cid() }))),
+        sleep(i % 5).then(() => code(boss.call('talk', { who: a.me.id }))),
       ]);
       a.close();
     }

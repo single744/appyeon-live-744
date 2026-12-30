@@ -87,11 +87,10 @@ describe('테이블 정리', () => {
     b.close();
   });
 
-  it('QR 재확인 전 채팅 제한 및 직원 호출 허용', async () => {
+  it('QR 재확인 전 채팅 제한', async () => {
     const a = await sit(28, '집에감');
     await sql`update tt.members set ok_at = now() - interval '4 hours' where id = ${a.me.id}`;
     expect(await code(a.call('say', lobby('집이다')))).toBe('rescan');
-    await a.call('call', { b: '물 주세요', cid: cid() });
     expect(await a.call('rescan', { code: await codeOf(28) })).toMatchObject({ same: true });
     expect(await code(a.call('say', lobby('매장이다')))).toBe('ok');
     a.close();
